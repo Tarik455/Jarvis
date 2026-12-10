@@ -269,7 +269,6 @@ function AppShell() {
               {([['HOLOGRAM','HOLOGRAM'],['FACE','ROBOTİK YÜZ'],['CORE','ENERJİ ÇEKİRDEĞİ']] as const).map(([mode,label]) => <Pressable key={mode} onPress={()=>setVisual(mode)} style={[s.visualOption,visual===mode&&s.visualOptionActive]}><Text style={[s.visualOptionText,visual===mode&&s.visualOptionTextActive]}>{label}</Text></Pressable>)}
             </View>
             <Text style={s.heroTitle}>SİSTEM HAZIR</Text><Text style={s.sub}>Komut bekleniyor. Sohbet veya uygulama bağlantılarına geç.</Text>
-            <Pressable style={s.outline} onPress={() => setVisual(v => v === 'FACE' ? 'CORE' : 'FACE')}><Text style={s.outlineText}>GÖRÜNÜM: {visual === 'FACE' ? 'ULTRON YÜZÜ' : 'ENERJİ ÇEKİRDEĞİ'} · DEĞİŞTİR</Text></Pressable>
           </View>
           <View style={s.grid}>
             <Action title="YOUTUBE" sub="Uygulamada veya webde aç" onPress={openYouTube}/>
