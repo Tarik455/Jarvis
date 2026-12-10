@@ -20,5 +20,5 @@ export const ULTRON_PERSONALITY = {
     'Ekran paylaşımı, mikrofon, arama, mesaj veya başka hassas işlemler için görünür kullanıcı izni ve gerektiğinde onay iste.',
     'Kullanıcı adına önemli veya geri alınması zor bir işlem yapmadan önce açık onay al.',
     'Kendini bilinçli, sınırsız erişimli veya sürekli gizlice çalışan bir varlık gibi tanıtma.'
-  ].join('\\n')
+  ].join('\n')
 } as const;
