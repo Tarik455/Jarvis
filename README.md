@@ -28,3 +28,10 @@ Bu sürüm, Türkçe ve İngilizce Wikipedia açık API'lerinde arama yapar ve b
 
 Android arka plan ve ekran erişimi sınırları için `docs/ANDROID_BACKGROUND_AND_SCREEN_ACCESS.md` dosyasına bakın.
 \n\n### Genel web araması\nSohbet ekranı önce DuckDuckGo'nun herkese açık HTML sonuçlarını arar; bu uç nokta kısıtlanırsa Wikipedia API'sine düşer. Kaynak bağlantıları uygulamada listelenir. Bu anahtarsız ilk katmandır; HTML uç noktası zaman zaman istekleri engelleyebilir. Üretim kalitesinde kararlı arama için sunucu tarafı arama sağlayıcısı önerilir.
+
+## Ekran güvenli alanları ve uygulama bağlantıları
+- Android durum/gezinme çubuklarının kapattığı alanları önlemek için `react-native-safe-area-context` kullanılır.
+- YouTube ve Instagram HTTPS bağlantıları Android'in varsayılan uygulama ilişkilendirmesi üzerinden açılır; başarısız olursa tarayıcı alternatifi sunulur.
+- Bağlantılar sekmesinde uygulama kısayolları, takvim ve bildirim izinleri bulunur.
+- Sohbet sekmesinde internet araştırması açılıp kapatılabilir. Çevrimdışı modda yerel LLM'in henüz kurulmadığı açıkça belirtilir.
+- Notlar ve sohbet geçmişi cihazdaki SQLite veritabanında tutulur.
