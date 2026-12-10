@@ -40,3 +40,17 @@
 - [x] SQLite hafızasına kullanıcı notları ekleme/silme ve tüm hafızayı temizleme eklendi.
 - [ ] Yeni Android Release APK fiziksel cihazda test edilecek.
 - [ ] Yerel LLM, Whisper ve Piper/Sherpa native entegrasyonları ayrı geliştirme aşamalarında tamamlanacak.
+
+
+## Yerel yapay zekâ ve ayar kalıcılığı (10 Aralık 2026)
+- [x] Araştırma modu, seslendirme tercihi ve ana ekran görünümünü AsyncStorage ile kalıcı kaydetme.
+- [x] Açılışta kaydedilmiş tercihleri geri yükleme.
+- [x] llama.rn native bağımlılığını ve Expo config plugin'ini ekleme (New Architecture açık).
+- [x] Qwen 3.5 0.8B Q4_K_M model indirme/yönetim akışı (yaklaşık 542 MB).
+- [x] Modeli cihazda belleğe yükleme ve sohbet mesajlarını yerel llama.cpp motoruna gönderme.
+- [x] Token akışını sohbet arayüzünde gösterme; yerel modeli bellekten çıkarma ve dosyayı silme.
+- [ ] GitHub Actions bağımlılık ve Android native APK derlemesini doğrulama.
+- [ ] Modelin gerçek telefonda yüklenmesi ve Türkçe yanıt kalitesini fiziksel cihazda test etme.
+- [ ] Dosya SHA-256 doğrulamasını uygulama içine ekleme.
+- [ ] Model indirme kaldığı yerden devam ettirme desteği.
+- [ ] Whisper çevrimdışı ses tanıma ve Piper/Sherpa yerel seslendirme.
