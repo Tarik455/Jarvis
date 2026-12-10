@@ -27,3 +27,4 @@ This is the first tracked application foundation, not a finished APK. Local LLM 
 Bu sürüm, Türkçe ve İngilizce Wikipedia açık API'lerinde arama yapar ve bulunan maddeleri kaynak bağlantılarıyla gösterir. Bu, genel amaçlı web araması değildir. Daha geniş arama için API anahtarını uygulamaya gömmeyen bir sunucu katmanı gereklidir. ULTRON'un kişilik yönergeleri `src/config/personality.ts` içindedir; gerçek model bağlantısı tamamlandığında modele aktarılacaktır.
 
 Android arka plan ve ekran erişimi sınırları için `docs/ANDROID_BACKGROUND_AND_SCREEN_ACCESS.md` dosyasına bakın.
+\n\n### Genel web araması\nSohbet ekranı önce DuckDuckGo'nun herkese açık HTML sonuçlarını arar; bu uç nokta kısıtlanırsa Wikipedia API'sine düşer. Kaynak bağlantıları uygulamada listelenir. Bu anahtarsız ilk katmandır; HTML uç noktası zaman zaman istekleri engelleyebilir. Üretim kalitesinde kararlı arama için sunucu tarafı arama sağlayıcısı önerilir.

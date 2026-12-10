@@ -26,6 +26,6 @@
 - [x] İlk internet araştırma katmanı: Wikipedia açık API araması ve kaynak bağlantıları.
 - [x] ULTRON kişilik profili ve güvenli araç kullanım yönergeleri.
 - [x] Android arka plan/ekran erişimi için izin ve mimari sınırları belgelendi.
-- [ ] Genel web arama sağlayıcısı ve güvenli sunucu proxy'si.
+- [x] Anahtar gerektirmeyen genel web arama katmanı (DuckDuckGo HTML) ve Wikipedia yedeği; sağlayıcı kısıtlamaları olabilir.\n- [ ] Güvenilir ve kararlı arama sağlayıcısı için güvenli sunucu proxy'si.
 - [ ] Kullanıcı başlatmalı Android foreground ses servisi (native geliştirme gerekli).
 - [ ] Android MediaProjection ile açık onaylı ekran analizi (native geliştirme gerekli).

@@ -6,7 +6,7 @@ import * as Notifications from 'expo-notifications';
 import * as SQLite from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 
-import { searchWikipedia, type WebSource } from './src/services/webSearch';
+import { searchWeb, type WebSource } from './src/services/webSearch';
 import { ULTRON_PERSONALITY } from './src/config/personality';
 type Message = { id: number; role: 'user' | 'assistant'; text: string };
 const dbPromise = SQLite.openDatabaseAsync('ultron.db');
@@ -50,13 +50,13 @@ export default function App() {
     await saveMessage('user', text);
     let answer = '';
     try {
-      const results = await searchWikipedia(text);
+      const results = await searchWeb(text);
       setSources(results);
       setOnline(true);
       if (results.length) {
-        answer = 'İnternet araştırmasını tamamladım. Bulduğum kaynaklardan kısa bir özet:\n\n' +
+        answer = 'İnternet taraması tamamlandı. Bulduğum sonuçlar:\n\n' +
           results.map((item, index) => `${index + 1}. ${item.title}\n${item.extract}`).join('\n\n') +
-          '\n\nNot: Bu ilk sürüm Wikipedia araması kullanıyor; kapsamlı web araması ve farklı kaynakların çapraz kontrolü sonraki aşamada eklenecek.';
+          '\n\nKaynakları açarak doğrula. Arama sonuçları tek başına kesin doğruluk garantisi değildir.';
       } else {
         answer = 'Bağlantı kuruldu ancak bu sorgu için uygun bir Wikipedia sonucu bulamadım. Şimdilik kapsamlı web arama sağlayıcısı entegre edilmedi.';
       }
@@ -110,7 +110,7 @@ export default function App() {
         </View>
         <View style={s.grid}><Action title="YOUTUBE" sub="Video ve arama" onPress={() => openApp('https://www.youtube.com','YouTube')}/><Action title="INSTAGRAM" sub="Uygulamayı aç" onPress={() => openApp('https://www.instagram.com','Instagram')}/><Action title="ARAMA" sub="Telefon uygulaması" onPress={dial}/><Action title="SMS" sub="Mesaj oluştur" onPress={sms}/><Action title="TAKVİM" sub="Deneme etkinliği ekle" onPress={addCalendar}/><Action title="BİLDİRİMLER" sub="İzinleri ayarla" onPress={setupNotifications}/></View>
       </>}
-      {tab === 'CHAT' && <><Text style={s.section}>KONUŞMA ARAYÜZÜ</Text><Text style={s.sub}>İnternet araştırması · kaynak bağlantıları · sohbet geçmişi cihazda saklanır</Text><View style={s.chatBox}>{messages.length === 0 ? <Text style={s.sub}>Henüz konuşma yok.</Text> : messages.map(m => <View key={m.id} style={[s.bubble,m.role==='user'?s.userBubble:s.botBubble]}><Text style={s.role}>{m.role==='user'?'SEN':'ULTRON'}</Text><Text style={s.message}>{m.text}</Text></View>)}</View>{sources.length > 0 && <View style={s.sources}><Text style={s.role}>ARAŞTIRMA KAYNAKLARI</Text>{sources.map((source,index)=><Pressable key={source.url+index} onPress={()=>openApp(source.url,'Kaynak')}><Text style={s.sourceTitle}>{index+1}. {source.title}</Text><Text style={s.sourceUrl}>{source.url}</Text></Pressable>)}</View>}<TextInput value={prompt} onChangeText={setPrompt} placeholder="ULTRON'a bir komut ver..." placeholderTextColor={muted} style={s.input} multiline/><Pressable style={s.primary} onPress={send}><Text style={s.primaryText}>{busy?'İŞLENİYOR':'GÖNDER'}</Text></Pressable><Pressable style={s.outline} onPress={()=>setVoice(v=>!v)}><Text style={s.outlineText}>TÜRKÇE SESLENDİRME: {voice?'AÇIK':'KAPALI'}</Text></Pressable></>}
+      {tab === 'CHAT' && <><Text style={s.section}>KONUŞMA ARAYÜZÜ</Text><Text style={s.sub}>İnternet araştırması · kaynak bağlantıları · sohbet geçmişi cihazda saklanır</Text><View style={s.chatBox}>{messages.length === 0 ? <Text style={s.sub}>Henüz konuşma yok.</Text> : messages.map(m => <View key={m.id} style={[s.bubble,m.role==='user'?s.userBubble:s.botBubble]}><Text style={s.role}>{m.role==='user'?'SEN':'ULTRON'}</Text><Text style={s.message}>{m.text}</Text></View>)}</View>{sources.length > 0 && <View style={s.sources}><Text style={s.role}>ARAŞTIRMA KAYNAKLARI</Text>{sources.map((source,index)=><Pressable key={source.url+index} onPress={()=>openApp(source.url,'Kaynak')}><Text style={s.sourceTitle}>{index+1}. [{source.provider}] {source.title}</Text><Text style={s.sourceUrl}>{source.url}</Text></Pressable>)}</View>}<TextInput value={prompt} onChangeText={setPrompt} placeholder="ULTRON'a bir komut ver..." placeholderTextColor={muted} style={s.input} multiline/><Pressable style={s.primary} onPress={send}><Text style={s.primaryText}>{busy?'İŞLENİYOR':'GÖNDER'}</Text></Pressable><Pressable style={s.outline} onPress={()=>setVoice(v=>!v)}><Text style={s.outlineText}>TÜRKÇE SESLENDİRME: {voice?'AÇIK':'KAPALI'}</Text></Pressable></>}
       {tab === 'MEMORY' && <><Text style={s.section}>YEREL HAFIZA</Text><Text style={s.sub}>Sohbet kayıtları bu cihazdaki SQLite veritabanında tutulur.</Text><Text style={s.metric}>{messages.length}</Text><Text style={s.sub}>Yüklenen konuşma kaydı</Text></>}
       {tab === 'SETTINGS' && <><Text style={s.section}>SİSTEM AYARLARI</Text><Action title="ROBOTİK YÜZ / ENERJİ ÇEKİRDEĞİ" sub="Ana ekran görünümünü değiştir" onPress={()=>setVisual(v=>v==='FACE'?'CORE':'FACE')}/><Action title="TÜRKÇE SES" sub="Sesli yanıtı aç / kapat" onPress={()=>setVoice(v=>!v)}/><Text style={s.note}>Kişilik: {ULTRON_PERSONALITY.description}{'\n\n'}İnternet: İlk sürüm Wikipedia'nın herkese açık arama API'sini kullanır. Geniş web araması için ayrı bir arama sağlayıcısı gerekir.{ '\n\n' }Arka plan: Android, sürekli mikrofon ve ekran erişimini açık kullanıcı izni ve görünür sistem göstergeleriyle sınırlar. Güvenlik: ULTRON yalnızca Android'in izin verdiği işlemleri yapar. Özel mesaj kutularını gizlice okuyamaz; hassas işlemler kullanıcı onayı gerektirir.</Text></>}
     </ScrollView>
