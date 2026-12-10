@@ -35,8 +35,8 @@ async function searchDuckDuckGo(query: string): Promise<WebSource[]> {
   if (!response.ok) throw new Error(`Web search failed: ${response.status}`);
   const html = await response.text();
   if (/anomaly-modal|bot challenge|select all squares/i.test(html)) throw new Error('Search provider challenged the request');
-  const matches = [...html.matchAll(/<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\\s\\S]*?)<\\/a>/gi)];
-  const snippets = [...html.matchAll(/<a[^>]*class="result__snippet"[^>]*>([\\s\\S]*?)<\\/a>|<td[^>]*class="result__snippet"[^>]*>([\\s\\S]*?)<\\/td>/gi)];
+  const matches = [...html.matchAll(/<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)];
+  const snippets = [...html.matchAll(/<a[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>|<td[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\\/td>/gi)];
   const results: WebSource[] = [];
   for (let i = 0; i < matches.length && results.length < 5; i++) {
     const url = safeHttpUrl(decodeHtml(matches[i][1]));
