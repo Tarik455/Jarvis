@@ -8,6 +8,8 @@ import * as Speech from 'expo-speech';
 import * as Calendar from 'expo-calendar';
 import * as Notifications from 'expo-notifications';
 import * as SQLite from 'expo-sqlite';
+import { readSettings, writeSettings } from './src/services/settings';
+import { MODEL, getInstalledModelPath, downloadModel, loadLocalModel, askLocalModel, unloadLocalModel, deleteLocalModel } from './src/services/localModel';
 import { StatusBar } from 'expo-status-bar';
 import { searchWeb, type WebSource } from './src/services/webSearch';
 import { ULTRON_PERSONALITY } from './src/config/personality';
@@ -53,6 +55,12 @@ function AppShell() {
   const [notes, setNotes] = useState<{id:number;text:string}[]>([]);
   const [noteDraft, setNoteDraft] = useState('');
   const [permissions, setPermissions] = useState({ calendar: 'Kontrol edilmedi', notifications: 'Kontrol edilmedi' });
+  const [settingsReady, setSettingsReady] = useState(false);
+  const [modelInstalled, setModelInstalled] = useState(false);
+  const [localModelReady, setLocalModelReady] = useState(false);
+  const [modelBusy, setModelBusy] = useState(false);
+  const [modelProgress, setModelProgress] = useState(0);
+  const [modelStatus, setModelStatus] = useState('Model henüz indirilmedi.');
 
   useEffect(() => {
     initDb().then(async () => {
@@ -72,26 +80,75 @@ function AppShell() {
     const user: Message = { id: Date.now(), role: 'user', text };
     setMessages(old => [user, ...old]);
     await saveMessage('user', text);
+    const botId = Date.now() + 1;
+    setMessages(old => [{ id: botId, role: 'assistant', text: 'ULTRON hazırlanıyor…' }, ...old]);
     let answer = '';
-    if (online) {
-      try {
+    try {
+      let researchContext = '';
+      if (online) {
         const results = await searchWeb(text);
         setSources(results);
-        answer = results.length
-          ? 'Araştırma sonuçları bulundu. Bunlar kaynaklardan alınan özetlerdir; önemli bilgileri bağlantılardan doğrula.\n\n' + results.map((item, i) => `${i + 1}. ${item.title}\n${item.extract}`).join('\n\n')
-          : 'Bu sorgu için kullanılabilir bir arama sonucu bulunamadı.';
-      } catch {
-        answer = 'İnternet araştırması şu anda başarısız. Bağlantını kontrol et veya çevrimdışı moda geç.';
+        researchContext = results.map((item, i) => `[Kaynak ${i + 1}] ${item.title}\n${item.extract}\nURL: ${item.url}`).join('\n\n');
+        if (!results.length) researchContext = 'Arama sağlayıcısı bu sorgu için sonuç döndürmedi.';
       }
-    } else {
-      answer = 'Çevrimdışı mod seçili. Ancak bu derlemede cihaz üzerinde çalışan yerel dil modeli henüz kurulmadı. Model motoru bağlandığında bu mesajın yerine yerel ULTRON yanıt verecek. Şimdilik sohbet geçmişin cihazında saklanıyor.';
+      if (localModelReady) {
+        const history = messages.slice(0, 8).reverse().map(m => ({ role: m.role, content: m.text })) as { role: 'user' | 'assistant'; content: string }[];
+        const userContent = online
+          ? `Kullanıcının sorusu: ${text}\n\nİnternet araştırma sonuçları:\n${researchContext}\n\nKaynakları ayır, yalnızca verilen sonuçlara dayan ve belirsizlikleri belirt.`
+          : text;
+        answer = await askLocalModel([
+          { role: 'system', content: ULTRON_PERSONALITY.systemPrompt },
+          ...history,
+          { role: 'user', content: userContent },
+        ], token => setMessages(old => old.map(m => m.id === botId
+          ? { ...m, text: (m.text === 'ULTRON hazırlanıyor…' ? '' : m.text) + token } : m)));
+      } else if (online) {
+        answer = researchContext
+          ? 'İnternet araştırması tamamlandı. Yerel yapay zekâ yüklenmediği için bulunan sonuçları doğrudan gösteriyorum:\n\n' + researchContext
+          : 'Bu sorgu için kullanılabilir bir arama sonucu bulunamadı.';
+      } else {
+        answer = 'Yerel ULTRON modeli henüz yüklenmedi. Ayarlar > Yerel yapay zekâ bölümünden yaklaşık 542 MB modeli indirip yükle. Model yüklendikten sonra sohbet internet olmadan cihazında çalışır.';
+      }
+    } catch (error) {
+      answer = error instanceof Error ? `İşlem tamamlanamadı: ${error.message}` : 'ULTRON şu anda yanıt oluşturamadı.';
     }
-    const bot: Message = { id: Date.now() + 1, role: 'assistant', text: answer };
-    setMessages(old => [bot, user, ...old]);
+    setMessages(old => old.map(m => m.id === botId ? { id: botId, role: 'assistant', text: answer } : m));
     await saveMessage('assistant', answer);
-    speak(answer); setBusy(false);
+    speak(answer);
+    setBusy(false);
   };
 
+  const installModel = async () => {
+    if (modelBusy) return;
+    setModelBusy(true); setModelProgress(0); setModelStatus('Model indiriliyor…');
+    try {
+      await downloadModel(setModelProgress);
+      setModelInstalled(true); setModelStatus('Model indirildi. Şimdi cihazda yükleyebilirsin.');
+      Alert.alert('İndirme tamamlandı', 'Qwen 3.5 0.8B modeli cihaza kaydedildi. Şimdi “Modeli belleğe yükle” seçeneğine dokun.');
+    } catch (error) {
+      setModelStatus(error instanceof Error ? error.message : 'Model indirilemedi.');
+      Alert.alert('Model indirilemedi', error instanceof Error ? error.message : 'Bağlantını kontrol edip yeniden dene.');
+    } finally { setModelBusy(false); }
+  };
+  const activateModel = async () => {
+    if (modelBusy) return;
+    setModelBusy(true); setModelStatus('Model belleğe yükleniyor…');
+    try {
+      await loadLocalModel(); setLocalModelReady(true);
+      setModelStatus('ULTRON yerel zekâsı aktif. İnternet olmadan sohbet edebilirsin.');
+      Alert.alert('ULTRON hazır', 'Yerel yapay zekâ modeli cihaz üzerinde çalışıyor.');
+    } catch (error) {
+      setModelStatus(error instanceof Error ? error.message : 'Model yüklenemedi.');
+      Alert.alert('Model yüklenemedi', error instanceof Error ? error.message : 'Cihaz belleği yetersiz olabilir.');
+    } finally { setModelBusy(false); }
+  };
+  const removeModel = () => Alert.alert('Modeli sil', 'Yaklaşık 542 MB model dosyası cihazdan silinecek.', [
+    { text: 'Vazgeç', style: 'cancel' },
+    { text: 'Sil', style: 'destructive', onPress: async () => {
+      try { await deleteLocalModel(); setModelInstalled(false); setLocalModelReady(false); setModelStatus('Model silindi.'); }
+      catch { Alert.alert('Hata', 'Model dosyası silinemedi.'); }
+    }}
+  ]);
   const addNote = async () => {
     const text = noteDraft.trim();
     if (!text) return;
@@ -149,7 +206,7 @@ function AppShell() {
     <StatusBar style="light" backgroundColor="#090b0f" />
     <View style={s.top}>
       <View style={{flex:1}}><Text style={s.kicker}>PERSONAL INTELLIGENCE SYSTEM</Text><Text style={s.logo}>ULTRON<Text style={{color:red}}>.</Text></Text></View>
-      <View style={s.status}><View style={[s.dot,{backgroundColor:online?'#55d68b':red}]}/><Text style={s.statusText}>{online?'ONLINE SEARCH':'LOCAL UI'}</Text></View>
+      <View style={s.status}><View style={[s.dot,{backgroundColor:online?'#55d68b':red}]}/><Text style={s.statusText}>{online?'ONLINE RESEARCH':localModelReady?'LOCAL AI READY':'LOCAL MODE'}</Text></View>
     </View>
     <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined} keyboardVerticalOffset={8}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.body,{paddingBottom:24+insets.bottom}]}>
@@ -168,7 +225,7 @@ function AppShell() {
             <Action title="TAKVİM" sub="İzin iste ve örnek etkinlik ekle" onPress={addCalendar}/>
             <Action title="BAĞLANTILAR" sub="Uygulama ve izin yönetimi" onPress={()=>setTab('APPS')}/>
           </View>
-          <View style={s.infoCard}><Text style={s.role}>ÇALIŞMA MODU</Text><Text style={s.message}>İnternet araştırması: {online?'Açık':'Kapalı'} · Yerel model: Henüz kurulmadı · Sohbet ve not hafızası: Cihazda SQLite</Text><Pressable onPress={()=>setTab('CHAT')}><Text style={s.link}>SOHBETE GEÇ →</Text></Pressable></View>
+          <View style={s.infoCard}><Text style={s.role}>ÇALIŞMA MODU</Text><Text style={s.message}>İnternet araştırması: {online?'Açık':'Kapalı'} · Yerel model: {localModelReady?'Aktif':'Kurulmadı'} · Sohbet ve not hafızası: Cihazda SQLite</Text><Pressable onPress={()=>setTab('CHAT')}><Text style={s.link}>SOHBETE GEÇ →</Text></Pressable></View>
         </>}
         {tab === 'CHAT' && <>
           <Text style={s.section}>ULTRON İLETİŞİMİ</Text>
@@ -211,7 +268,18 @@ function AppShell() {
           <Action title="ULTRON YÜZÜ / ENERJİ ÇEKİRDEĞİ" sub="Ana ekran görünümünü değiştir" onPress={()=>setVisual(v=>v==='FACE'?'CORE':'FACE')}/>
           <Action title="TÜRKÇE SESLENDİRME" sub={voice?'Ses açık':'Ses kapalı'} onPress={()=>setVoice(v=>!v)}/>
           <Action title="İNTERNET ARAŞTIRMASI" sub={online?'Açık':'Kapalı'} onPress={()=>setOnline(v=>!v)}/>
-          <Text style={s.noteText}>{ULTRON_PERSONALITY.description}{'\n\n'}Kişilik yönergeleri hazırdır ancak henüz bir yerel LLM'e aktarılmıyor. Yerel Qwen/llama.rn motoru bu APK'da bulunmuyor. Sistem TTS, Android'in kurulu Türkçe ses motorunu kullanır; Whisper tabanlı çevrimdışı konuşma tanıma henüz eklenmedi. Uygulama ekranı arka planda gizlice izlemez.</Text>
+          <Text style={s.groupTitle}>YEREL YAPAY ZEKÂ · CİHAZ ÜZERİNDE</Text>
+          <View style={s.modeNote}>
+            <Text style={s.actionTitle}>{MODEL.name}</Text>
+            <Text style={s.actionSub}>Parametre: {MODEL.parameters} · İndirme: {MODEL.sizeLabel} · Tahmini çalışma belleği: 1.2–2 GB · Çalışma: çevrimdışı</Text>
+            <Text style={s.noteText2}>{modelStatus}</Text>
+            {modelBusy && <Text style={s.noteText2}>{modelProgress > 0 ? `İndirme: ${Math.round(modelProgress*100)}%` : 'Hazırlanıyor…'}</Text>}
+          </View>
+          {!modelInstalled && <Pressable style={s.primary} onPress={installModel} disabled={modelBusy}><Text style={s.primaryText}>{modelBusy?'İNDİRİLİYOR…':'QWEN MODELİNİ İNDİR · 542 MB'}</Text></Pressable>}
+          {modelInstalled && !localModelReady && <Pressable style={s.primary} onPress={activateModel} disabled={modelBusy}><Text style={s.primaryText}>{modelBusy?'YÜKLENİYOR…':'MODELİ BELLEĞE YÜKLE'}</Text></Pressable>}
+          {localModelReady && <View style={s.modeNote}><Text style={s.role}>YEREL MOTOR AKTİF</Text><Text style={s.message}>Yanıtlar telefonunda üretiliyor. İnternet araştırması kapalıyken bağlantı gerekmez.</Text><Pressable onPress={async()=>{await unloadLocalModel();setLocalModelReady(false);setModelStatus('Model bellekten çıkarıldı.');}}><Text style={s.delete}>MODELİ BELLEKTEN ÇIKAR</Text></Pressable></View>}
+          {modelInstalled && <Pressable style={s.dangerButton} onPress={removeModel}><Text style={s.outlineText}>MODEL DOSYASINI SİL</Text></Pressable>}
+          <Text style={s.noteText}>{ULTRON_PERSONALITY.description}{'\n\n'}İnternet araştırması, görünüm ve ses tercihleri otomatik kaydedilir. Model indirildikten sonra uçak modunda da çalışabilir. Whisper tabanlı çevrimdışı ses tanıma bu aşamada henüz eklenmedi. Uygulama ekranı arka planda gizlice izlemez.</Text>
         </>}
       </ScrollView>
     </KeyboardAvoidingView>
