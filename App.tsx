@@ -27,7 +27,7 @@ async function initDb() {
 }
 async function loadMessages(): Promise<Message[]> {
   const db = await dbPromise;
-  return db.getAllAsync<Message>('SELECT id, role, text FROM messages ORDER BY id ASC LIMIT 80');
+  return db.getAllAsync<Message>('SELECT id, role, text FROM (SELECT id, role, text FROM messages ORDER BY id DESC LIMIT 80) ORDER BY id ASC');
 }
 async function saveMessage(role: Message['role'], text: string) {
   const db = await dbPromise;
