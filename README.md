@@ -35,3 +35,13 @@ Android arka plan ve ekran erişimi sınırları için `docs/ANDROID_BACKGROUND_
 - Bağlantılar sekmesinde uygulama kısayolları, takvim ve bildirim izinleri bulunur.
 - Sohbet sekmesinde internet araştırması açılıp kapatılabilir. Çevrimdışı modda yerel LLM'in henüz kurulmadığı açıkça belirtilir.
 - Notlar ve sohbet geçmişi cihazdaki SQLite veritabanında tutulur.
+
+
+## Yerel yapay zekâ ve kalıcı ayarlar
+- İnternet araştırması, seslendirme ve ana ekran görünümü AsyncStorage ile cihazda saklanır; uygulama yeniden açıldığında geri yüklenir.
+- Yerel çıkarım motoru: `llama.rn@0.13.0-rc.13` (React Native New Architecture gerektirir).
+- İlk model: Qwen 3.5 0.8B Q4_K_M GGUF, yaklaşık 542 MB. Model dosyası ilk kullanımda Hugging Face üzerinden indirilir; sohbet çıkarımı cihazda yapılır.
+- Model indirme/yükleme: Ayarlar > Yerel Yapay Zekâ. Model yüklemesi kullanıcı tarafından başlatılır; bellek tüketimini azaltmak için 2048 bağlam ve CPU başlangıç profili kullanılır.
+- Bu uygulama sürümünde indirme dosya boyutuyla kontrol edilir; SHA-256 alanı kaynak deposunda belgelenmiştir ancak uygulama içi kriptografik checksum doğrulaması henüz eklenmemiştir.
+- llama.rn Android native modülü nedeniyle Expo Go değil, bağımsız APK gerekir. Android OpenCL kapalıdır; GPU hızlandırma cihazın desteklenen sürücüsü/SoC'si doğrulanmadan etkinleştirilmez.
+- Model kaynak: https://huggingface.co/axteam/Qwen3.5-0.8B-GGUF
