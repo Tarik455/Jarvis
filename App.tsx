@@ -63,6 +63,22 @@ function AppShell() {
   const [modelStatus, setModelStatus] = useState('Model henüz indirilmedi.');
 
   useEffect(() => {
+    readSettings().then(saved => {
+      setOnline(saved.onlineResearch);
+      setVoice(saved.voiceEnabled);
+      setVisual(saved.visualMode);
+    }).catch(() => {}).finally(() => setSettingsReady(true));
+    getInstalledModelPath().then(path => {
+      setModelInstalled(!!path);
+      if (path) setModelStatus('Model cihazda hazır. Yüklemek için butona dokun.');
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (settingsReady) writeSettings({ onlineResearch: online, voiceEnabled: voice, visualMode: visual }).catch(() => {});
+  }, [online, voice, visual, settingsReady]);
+
+  useEffect(() => {
     initDb().then(async () => {
       const [history, db] = await Promise.all([loadMessages(), dbPromise]);
       setMessages(history);
