@@ -49,6 +49,8 @@ function AppShell() {
   const [prompt, setPrompt] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [busy, setBusy] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const voicePulse = useRef(new Animated.Value(1)).current;
   const [voice, setVoice] = useState(true);
   const [visual, setVisual] = useState<'FACE' | 'CORE' | 'HOLOGRAM'>('HOLOGRAM');
   const [introEnabled, setIntroEnabled] = useState(true);
@@ -108,8 +110,20 @@ function AppShell() {
   }, []);
 
   const speak = (text: string) => {
-    if (voice) Speech.speak(text, { language: 'tr-TR', rate: 0.92, pitch: 0.82 });
+    if (!voice) return;
+    setSpeaking(true);
+    Speech.speak(text, { language: 'tr-TR', rate: 0.92, pitch: 0.82, onDone: () => setSpeaking(false), onStopped: () => setSpeaking(false), onError: () => setSpeaking(false) });
   };
+
+  useEffect(() => {
+    if (!speaking) { voicePulse.setValue(1); return; }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(voicePulse,{toValue:1.065,duration:260,useNativeDriver:true}),
+      Animated.timing(voicePulse,{toValue:1,duration:260,useNativeDriver:true})
+    ]));
+    loop.start();
+    return () => loop.stop();
+  },[speaking,voicePulse]);
   const send = async () => {
     const text = prompt.trim();
     if (!text || busy) return;
@@ -250,7 +264,7 @@ function AppShell() {
         {tab === 'CORE' && <>
           <View style={s.hero}>
             <Text style={s.overline}>SYSTEM READY · ANDROID</Text>
-            {visual === 'HOLOGRAM' ? <UltronHologram/> : <View style={s.orb}><View style={s.orbInner}>{visual === 'FACE' ? <><Text style={s.face}>◢ ◣</Text><Text style={s.eye}>━━━━</Text></> : <><Text style={s.core}>✦</Text><Text style={s.eye}>ENERGY CORE</Text></>}</View></View>}
+            {visual === 'HOLOGRAM' ? <UltronHologram speaking={speaking} pulse={voicePulse}/> : <Animated.View style={{transform:[{scale:voicePulse}]}}><View style={s.orb}><View style={s.orbInner}>{visual === 'FACE' ? <><Text style={s.face}>◢ ◣</Text><Text style={s.eye}>━━━━</Text></> : <><Text style={s.core}>✦</Text><Text style={s.eye}>ENERGY CORE</Text></>}</View></View></Animated.View>}
             <View style={s.visualPicker}>
               {([['HOLOGRAM','HOLOGRAM'],['FACE','ROBOTİK YÜZ'],['CORE','ENERJİ ÇEKİRDEĞİ']] as const).map(([mode,label]) => <Pressable key={mode} onPress={()=>setVisual(mode)} style={[s.visualOption,visual===mode&&s.visualOptionActive]}><Text style={[s.visualOptionText,visual===mode&&s.visualOptionTextActive]}>{label}</Text></Pressable>)}
             </View>
@@ -342,7 +356,7 @@ function AppShell() {
   </SafeAreaView>;
 }
 export default function App() { return <SafeAreaProvider><AppShell/></SafeAreaProvider>; }
-function UltronHologram() {
+function UltronHologram({speaking,pulse}:{speaking:boolean;pulse:Animated.Value}) {
   const spin = useRef(new Animated.Value(0)).current;
   const drag = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -361,7 +375,7 @@ function UltronHologram() {
   })).current;
   return <View style={s.holoStage} {...responder.panHandlers}>
     <View style={s.holoHalo}/><View style={s.holoFloor}/>
-    <Animated.View style={[s.holoFigure,{transform:[{perspective:850},{rotateY:rotation}]}]}>
+    <Animated.View style={[s.holoFigure,{opacity:speaking?1:0.92,transform:[{perspective:850},{rotateY:rotation},{scale:pulse}]}]}>
       <View style={s.holoHead}><View style={s.holoBrow}/><View style={s.holoEyes}><View style={s.holoEye}/><View style={s.holoEye}/></View><View style={s.holoJaw}/></View>
       <View style={s.holoNeck}/><View style={s.holoShoulders}/><View style={s.holoChest}><View style={s.holoChestLine}/><View style={s.holoChestCore}/><View style={s.holoChestLine}/></View>
       <View style={[s.holoArm,s.holoArmLeft]}/><View style={[s.holoArm,s.holoArmRight]}/><View style={s.holoWaist}/>
