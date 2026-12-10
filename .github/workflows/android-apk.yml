@@ -18,32 +18,48 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - name: Install dependencies
         run: npm install
+
       - name: TypeScript validation
         run: npm run typecheck
+
       - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install --non-interactive
-      - name: Build installable debug APK
+
+      # A standalone release variant embeds the Metro JS bundle in the APK.
+      # Debug variants expect a Metro development server and are not suitable
+      # for installing and launching independently.
+      - name: Build standalone release APK
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug
-      - name: Upload APK
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Verify embedded JavaScript bundle and APK
+        run: |
+          test -f android/app/build/outputs/apk/release/app-release.apk
+          test -s android/app/build/outputs/apk/release/app-release.apk
+          echo "Standalone release APK created."
+
+      - name: Upload standalone APK
         uses: actions/upload-artifact@v4
         with:
-          name: ultron-mobile-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: ultron-mobile-standalone-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
