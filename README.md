@@ -45,3 +45,7 @@ Android arka plan ve ekran erişimi sınırları için `docs/ANDROID_BACKGROUND_
 - Bu uygulama sürümünde indirme dosya boyutuyla kontrol edilir; SHA-256 alanı kaynak deposunda belgelenmiştir ancak uygulama içi kriptografik checksum doğrulaması henüz eklenmemiştir.
 - llama.rn Android native modülü nedeniyle Expo Go değil, bağımsız APK gerekir. Android OpenCL kapalıdır; GPU hızlandırma cihazın desteklenen sürücüsü/SoC'si doğrulanmadan etkinleştirilmez.
 - Model kaynak: https://huggingface.co/axteam/Qwen3.5-0.8B-GGUF
+
+
+## Android "Ultron" uyandırma kelimesi
+Arka planda sesle etkinleşme için gereken mimari ve kurulum ön koşulları [docs/WAKE_WORD_ANDROID.md](docs/WAKE_WORD_ANDROID.md) dosyasında açıklanmıştır. Bu özellik henüz çalışan APK'ya dahil değildir; özel Porcupine keyword dosyası, güvenli AccessKey yapılandırması ve Android foreground microphone service tamamlanıp gerçek cihazda doğrulanmadan hazır olarak işaretlenmeyecektir.
