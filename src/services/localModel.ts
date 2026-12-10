@@ -66,9 +66,20 @@ export async function loadLocalModel(path?: string) {
   return context;
 }
 
+function cleanModelAnswer(raw: string): string {
+  // Qwen can emit private reasoning blocks. Never display or save those blocks.
+  let answer = raw
+    .replace(/<think>[\\s\\S]*?<\\/think>/gi, '')
+    .replace(/<analysis>[\\s\\S]*?<\\/analysis>/gi, '')
+    .replace(/<think>[\\s\\S]*$/gi, '')
+    .replace(/<analysis>[\\s\\S]*$/gi, '')
+    .replace(/^\\s*(?:analysis|thinking|reasoning)\\s*[:：-]\\s*/i, '')
+    .trim();
+  return answer;
+}
+
 export async function askLocalModel(
   messages: { role: 'system' | 'user' | 'assistant'; content: string }[],
-  onToken?: (token: string) => void,
 ) {
   if (!context) throw new Error('Yerel model henüz yüklenmedi.');
   const result = await context.completion({
@@ -78,10 +89,8 @@ export async function askLocalModel(
     top_p: 0.9,
     top_k: 30,
     stop: ['<|im_end|>', '<|endoftext|>', '<|end_of_turn|>'],
-  }, data => {
-    if (data.token) onToken?.(data.token);
   });
-  return result.text;
+  return cleanModelAnswer(result.text);
 }
 
 export async function unloadLocalModel() {
