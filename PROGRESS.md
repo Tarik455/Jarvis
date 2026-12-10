@@ -56,11 +56,14 @@
 - [ ] Whisper çevrimdışı ses tanıma ve Piper/Sherpa yerel seslendirme.
 
 
+
+
 ## Uyandırma kelimesi / arka plan dinleme
-- [x] Android uyandırma kelimesi mimarisi ve kullanıcı izinleri belgelendi.
-- [ ] Picovoice AccessKey ve özel "Ultron" Android keyword modeli (.ppn) temin edilecek.
-- [ ] Android native foreground microphone service ve kalıcı bildirim eklenecek.
-- [ ] Porcupine algılama olayı sohbet/sesli komut oturumuna bağlanacak.
-- [ ] Başlat/durdur, izin reddi, bildirimden durdurma ve pil kısıtları test edilecek.
-- [ ] Fiziksel Android cihazda ekran kapalı ve başka uygulama açıkken test edilecek.
-- [ ] Bu kontrollerden sonra standalone APK üretilecek.
+- [x] Şirket e-postası gerektirmeyen açık kaynak sherpa-onnx alternatifi belgelendi.
+- [x] Hazır KWS modellerinin dil kısıtı (İngilizce/Çince; Türkçe hazır model doğrulanmadı) kaydedildi.
+- [ ] Türkçe "Ultron" algılaması için uygun akustik modeli doğrula veya eğitim/uyarlama yap.
+- [ ] Android native foreground microphone service ve kalıcı bildirim ekle.
+- [ ] Algılama olayını sohbet/sesli komut oturumuna bağla.
+- [ ] Başlat/durdur, izin reddi, bildirimden durdurma ve pil kısıtlarını test et.
+- [ ] Fiziksel Android cihazda ekran kapalı ve başka uygulama açıkken test et.
+- [ ] Bu kontrollerden sonra standalone APK üret.
