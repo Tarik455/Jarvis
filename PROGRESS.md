@@ -54,3 +54,13 @@
 - [ ] Dosya SHA-256 doğrulamasını uygulama içine ekleme.
 - [ ] Model indirme kaldığı yerden devam ettirme desteği.
 - [ ] Whisper çevrimdışı ses tanıma ve Piper/Sherpa yerel seslendirme.
+
+
+## Uyandırma kelimesi / arka plan dinleme
+- [x] Android uyandırma kelimesi mimarisi ve kullanıcı izinleri belgelendi.
+- [ ] Picovoice AccessKey ve özel "Ultron" Android keyword modeli (.ppn) temin edilecek.
+- [ ] Android native foreground microphone service ve kalıcı bildirim eklenecek.
+- [ ] Porcupine algılama olayı sohbet/sesli komut oturumuna bağlanacak.
+- [ ] Başlat/durdur, izin reddi, bildirimden durdurma ve pil kısıtları test edilecek.
+- [ ] Fiziksel Android cihazda ekran kapalı ve başka uygulama açıkken test edilecek.
+- [ ] Bu kontrollerden sonra standalone APK üretilecek.
