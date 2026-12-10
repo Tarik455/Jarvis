@@ -26,7 +26,7 @@ export async function downloadModel(onProgress: (progress: number) => void) {
   await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
   const target = modelUri();
   const existing = await FileSystem.getInfoAsync(target);
-  if (existing.exists && 'size' in existing && existing.size > 500_000_000) {
+  if (existing.exists && typeof existing.size === 'number' && existing.size > 500_000_000) {
     onProgress(1);
     return target;
   }
