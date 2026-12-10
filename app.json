@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "ULTRON",
+    "slug": "ultron-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "com.tarik.ultronmobile",
+      "permissions": ["android.permission.RECORD_AUDIO", "android.permission.CALL_PHONE", "android.permission.READ_CALENDAR", "android.permission.WRITE_CALENDAR", "android.permission.POST_NOTIFICATIONS"]
+    },
+    "plugins": [
+      "expo-sqlite",
+      ["expo-calendar", { "calendarPermission": "ULTRON takvim etkinlikleri oluşturabilmek için izin ister." }],
+      ["expo-notifications", { "defaultChannel": "ultron-alerts" }]
+    ]
+  }
+}
