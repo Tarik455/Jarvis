@@ -1,4 +1,4 @@
-import { initLlama, type LlamaContext } from 'llama.rn';
+import { initLlama } from 'llama.rn';
 import * as FileSystem from 'expo-file-system/legacy';
 
 export const MODEL = {
@@ -13,12 +13,12 @@ export const MODEL = {
 };
 
 const modelUri = () => `${FileSystem.documentDirectory}models/${MODEL.filename}`;
-let context: LlamaContext | null = null;
+let context: Awaited<ReturnType<typeof initLlama>> | null = null;
 
 export async function getInstalledModelPath(): Promise<string | null> {
   const path = modelUri();
   const info = await FileSystem.getInfoAsync(path);
-  return info.exists && 'size' in info && info.size > 500_000_000 ? path : null;
+  return info.exists && typeof info.size === 'number' && info.size > 500_000_000 ? path : null;
 }
 
 export async function downloadModel(onProgress: (progress: number) => void) {
@@ -42,7 +42,7 @@ export async function downloadModel(onProgress: (progress: number) => void) {
   const result = await task.downloadAsync();
   if (!result?.uri) throw new Error('Model indirilemedi. İnternet bağlantısını kontrol et.');
   const info = await FileSystem.getInfoAsync(result.uri);
-  if (!info.exists || !('size' in info) || info.size < 500_000_000) {
+  if (!info.exists || typeof info.size !== 'number' || info.size < 500_000_000) {
     await FileSystem.deleteAsync(result.uri, { idempotent: true });
     throw new Error('İndirilen model dosyası eksik veya bozuk görünüyor. Yeniden dene.');
   }
