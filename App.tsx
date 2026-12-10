@@ -141,7 +141,7 @@ function AppShell() {
   const testNotification = async () => {
     const p = await Notifications.getPermissionsAsync();
     if (!p.granted) return requestNotifications();
-    await Notifications.scheduleNotificationAsync({ content: { title: 'ULTRON', body: 'Bildirim sistemi hazır.' }, trigger: { seconds: 5 } });
+    await Notifications.scheduleNotificationAsync({ content: { title: 'ULTRON', body: 'Bildirim sistemi hazır.' }, trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 5 } });
     Alert.alert('Test planlandı', 'Beş saniye içinde yerel bildirim gelecek.');
   };
 
