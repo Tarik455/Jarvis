@@ -3,14 +3,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 export type UltronSettings = {
   onlineResearch: boolean;
   voiceEnabled: boolean;
-  visualMode: 'FACE' | 'CORE';
+  visualMode: 'FACE' | 'CORE' | 'HOLOGRAM';
+  introEnabled: boolean;
 };
 
 const KEY = 'ultron.settings.v1';
 export const DEFAULT_SETTINGS: UltronSettings = {
   onlineResearch: false,
   voiceEnabled: true,
-  visualMode: 'FACE',
+  visualMode: 'HOLOGRAM',
+  introEnabled: true,
 };
 
 export async function readSettings(): Promise<UltronSettings> {
@@ -21,7 +23,8 @@ export async function readSettings(): Promise<UltronSettings> {
     return {
       onlineResearch: typeof parsed.onlineResearch === 'boolean' ? parsed.onlineResearch : DEFAULT_SETTINGS.onlineResearch,
       voiceEnabled: typeof parsed.voiceEnabled === 'boolean' ? parsed.voiceEnabled : DEFAULT_SETTINGS.voiceEnabled,
-      visualMode: parsed.visualMode === 'CORE' ? 'CORE' : 'FACE',
+      visualMode: parsed.visualMode === 'CORE' || parsed.visualMode === 'HOLOGRAM' ? parsed.visualMode : 'FACE',
+      introEnabled: typeof parsed.introEnabled === 'boolean' ? parsed.introEnabled : DEFAULT_SETTINGS.introEnabled,
     };
   } catch {
     return DEFAULT_SETTINGS;
