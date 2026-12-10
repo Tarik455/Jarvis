@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, TextInput, Pressable, ScrollView, StyleSheet, Linking,
-  Alert, Platform, KeyboardAvoidingView
+  Alert, Platform, KeyboardAvoidingView, Animated, PanResponder
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Speech from 'expo-speech';
@@ -11,6 +11,7 @@ import * as SQLite from 'expo-sqlite';
 import { readSettings, writeSettings } from './src/services/settings';
 import { MODEL, getInstalledModelPath, downloadModel, loadLocalModel, askLocalModel, unloadLocalModel, deleteLocalModel } from './src/services/localModel';
 import { StatusBar } from 'expo-status-bar';
+import * as NavigationBar from 'expo-navigation-bar';
 import { searchWeb, type WebSource } from './src/services/webSearch';
 import { ULTRON_PERSONALITY } from './src/config/personality';
 
@@ -49,7 +50,10 @@ function AppShell() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [busy, setBusy] = useState(false);
   const [voice, setVoice] = useState(true);
-  const [visual, setVisual] = useState<'FACE' | 'CORE'>('FACE');
+  const [visual, setVisual] = useState<'FACE' | 'CORE' | 'HOLOGRAM'>('HOLOGRAM');
+  const [introEnabled, setIntroEnabled] = useState(true);
+  const [introVisible, setIntroVisible] = useState(false);
+  const introProgress = useRef(new Animated.Value(0)).current;
   const [sources, setSources] = useState<WebSource[]>([]);
   const [online, setOnline] = useState(false);
   const [notes, setNotes] = useState<{id:number;text:string}[]>([]);
@@ -67,6 +71,7 @@ function AppShell() {
       setOnline(saved.onlineResearch);
       setVoice(saved.voiceEnabled);
       setVisual(saved.visualMode);
+      setIntroEnabled(saved.introEnabled);
     }).catch(() => {}).finally(() => setSettingsReady(true));
     getInstalledModelPath().then(path => {
       setModelInstalled(!!path);
@@ -75,8 +80,24 @@ function AppShell() {
   }, []);
 
   useEffect(() => {
-    if (settingsReady) writeSettings({ onlineResearch: online, voiceEnabled: voice, visualMode: visual }).catch(() => {});
-  }, [online, voice, visual, settingsReady]);
+    if (settingsReady) writeSettings({ onlineResearch: online, voiceEnabled: voice, visualMode: visual, introEnabled }).catch(() => {});
+  }, [online, voice, visual, introEnabled, settingsReady]);
+
+  useEffect(() => {
+    NavigationBar.setBehaviorAsync('overlay-swipe').catch(() => {});
+    NavigationBar.setVisibilityAsync('hidden').catch(() => {});
+    return () => { NavigationBar.setVisibilityAsync('visible').catch(() => {}); };
+  }, []);
+
+  useEffect(() => {
+    if (!settingsReady || !introEnabled) return;
+    setIntroVisible(true);
+    introProgress.setValue(0);
+    Animated.sequence([
+      Animated.delay(120),
+      Animated.timing(introProgress, { toValue: 1, duration: 1880, useNativeDriver: true })
+    ]).start(({ finished }) => { if (finished) setIntroVisible(false); });
+  }, [settingsReady, introEnabled, introProgress]);
 
   useEffect(() => {
     initDb().then(async () => {
@@ -219,7 +240,7 @@ function AppShell() {
   };
 
   return <SafeAreaView style={s.root} edges={['top','left','right','bottom']}>
-    <StatusBar style="light" backgroundColor="#090b0f" />
+    <StatusBar style="light" hidden backgroundColor="#090b0f" />
     <View style={s.top}>
       <View style={{flex:1}}><Text style={s.kicker}>PERSONAL INTELLIGENCE SYSTEM</Text><Text style={s.logo}>ULTRON<Text style={{color:red}}>.</Text></Text></View>
       <View style={s.status}><View style={[s.dot,{backgroundColor:online?'#55d68b':red}]}/><Text style={s.statusText}>{online?'ONLINE RESEARCH':localModelReady?'LOCAL AI READY':'LOCAL MODE'}</Text></View>
@@ -229,7 +250,10 @@ function AppShell() {
         {tab === 'CORE' && <>
           <View style={s.hero}>
             <Text style={s.overline}>SYSTEM READY · ANDROID</Text>
-            <View style={s.orb}><View style={s.orbInner}>{visual === 'FACE' ? <><Text style={s.face}>◢ ◣</Text><Text style={s.eye}>━━━━</Text></> : <><Text style={s.core}>✦</Text><Text style={s.eye}>ENERGY CORE</Text></>}</View></View>
+            {visual === 'HOLOGRAM' ? <UltronHologram/> : <View style={s.orb}><View style={s.orbInner}>{visual === 'FACE' ? <><Text style={s.face}>◢ ◣</Text><Text style={s.eye}>━━━━</Text></> : <><Text style={s.core}>✦</Text><Text style={s.eye}>ENERGY CORE</Text></>}</View></View>}
+            <View style={s.visualPicker}>
+              {([['HOLOGRAM','HOLOGRAM'],['FACE','ROBOTİK YÜZ'],['CORE','ENERJİ ÇEKİRDEĞİ']] as const).map(([mode,label]) => <Pressable key={mode} onPress={()=>setVisual(mode)} style={[s.visualOption,visual===mode&&s.visualOptionActive]}><Text style={[s.visualOptionText,visual===mode&&s.visualOptionTextActive]}>{label}</Text></Pressable>)}
+            </View>
             <Text style={s.heroTitle}>SİSTEM HAZIR</Text><Text style={s.sub}>Komut bekleniyor. Sohbet veya uygulama bağlantılarına geç.</Text>
             <Pressable style={s.outline} onPress={() => setVisual(v => v === 'FACE' ? 'CORE' : 'FACE')}><Text style={s.outlineText}>GÖRÜNÜM: {visual === 'FACE' ? 'ULTRON YÜZÜ' : 'ENERJİ ÇEKİRDEĞİ'} · DEĞİŞTİR</Text></Pressable>
           </View>
@@ -281,7 +305,9 @@ function AppShell() {
         </>}
         {tab === 'SETTINGS' && <>
           <Text style={s.section}>SİSTEM AYARLARI</Text>
-          <Action title="ULTRON YÜZÜ / ENERJİ ÇEKİRDEĞİ" sub="Ana ekran görünümünü değiştir" onPress={()=>setVisual(v=>v==='FACE'?'CORE':'FACE')}/>
+          <Text style={s.groupTitle}>ANA EKRAN GÖRÜNÜMÜ</Text>
+          <View style={s.settingChoices}>{([['HOLOGRAM','Boydan hologram'],['FACE','Robotik yüz'],['CORE','Enerji çekirdeği']] as const).map(([mode,label])=><Pressable key={mode} onPress={()=>setVisual(mode)} style={[s.settingChoice,visual===mode&&s.settingChoiceActive]}><Text style={[s.settingChoiceText,visual===mode&&s.settingChoiceTextActive]}>{label}</Text></Pressable>)}</View>
+          <Action title="AÇILIŞ ANİMASYONU" sub={introEnabled?'Yaklaşık 2 saniyelik mekanik açılış açık':'Açılış animasyonu kapalı'} onPress={()=>setIntroEnabled(v=>!v)}/>
           <Action title="TÜRKÇE SESLENDİRME" sub={voice?'Ses açık':'Ses kapalı'} onPress={()=>setVoice(v=>!v)}/>
           <Action title="İNTERNET ARAŞTIRMASI" sub={online?'Açık':'Kapalı'} onPress={()=>setOnline(v=>!v)}/>
           <Text style={s.groupTitle}>YEREL YAPAY ZEKÂ · CİHAZ ÜZERİNDE</Text>
@@ -302,11 +328,51 @@ function AppShell() {
     <View style={[s.nav,{paddingBottom:Math.max(insets.bottom,8)}]}>
       {([['CORE','ÇEKİRDEK'],['CHAT','SOHBET'],['APPS','BAĞLANTILAR'],['MEMORY','HAFIZA'],['SETTINGS','AYAR']] as [Tab,string][]).map(([id,label])=><Pressable key={id} onPress={()=>setTab(id)} style={s.navItem}><Text style={[s.navText,tab===id&&{color:red}]}>{label}</Text><View style={[s.navLine,tab===id&&{backgroundColor:red}]}/></Pressable>)}
     </View>
+    {introVisible && <Animated.View pointerEvents="none" style={[s.introOverlay,{opacity:introProgress.interpolate({inputRange:[0,0.82,1],outputRange:[1,1,0]})}]}>
+      <Text style={s.introKicker}>INITIALIZING SYSTEM</Text>
+      <View style={s.introAssembly}>
+        <Animated.View style={[s.introPlate,s.introPlateTop,{transform:[{translateY:introProgress.interpolate({inputRange:[0,1],outputRange:[-105,0]})}]}]}/>
+        <Animated.View style={[s.introPlate,s.introPlateLeft,{transform:[{translateX:introProgress.interpolate({inputRange:[0,1],outputRange:[-120,0]})}]}]}/>
+        <Animated.View style={[s.introPlate,s.introPlateRight,{transform:[{translateX:introProgress.interpolate({inputRange:[0,1],outputRange:[120,0]})}]}]}/>
+        <Animated.View style={[s.introCore,{opacity:introProgress.interpolate({inputRange:[0.25,0.65,1],outputRange:[0,1,1])},transform:[{scale:introProgress.interpolate({inputRange:[0,0.7,1],outputRange:[0.2,1.15,1]})}]}]}><Text style={s.introCoreText}>U</Text></Animated.View>
+        <Animated.View style={[s.introPlate,s.introPlateBottom,{transform:[{translateY:introProgress.interpolate({inputRange:[0,1],outputRange:[105,0]})}]}]}/>
+      </View>
+      <Text style={s.introLogo}>ULTRON</Text><Text style={s.introReady}>SYSTEM ONLINE</Text>
+    </Animated.View>}
   </SafeAreaView>;
 }
 export default function App() { return <SafeAreaProvider><AppShell/></SafeAreaProvider>; }
+function UltronHologram() {
+  const spin = useRef(new Animated.Value(0)).current;
+  const drag = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(Animated.timing(spin,{toValue:1,duration:16000,useNativeDriver:true}));
+    loop.start();
+    return () => loop.stop();
+  },[spin]);
+  const spinDegrees = spin.interpolate({inputRange:[0,1],outputRange:[0,360]});
+  const rotation = Animated.add(spinDegrees,drag).interpolate({inputRange:[-720,0,720],outputRange:['-720deg','0deg','720deg'],extrapolate:'extend'});
+  const responder = useRef(PanResponder.create({
+    onStartShouldSetPanResponder:()=>true,
+    onMoveShouldSetPanResponder:()=>true,
+    onPanResponderMove:(_,gesture)=>drag.setValue(gesture.dx*1.25),
+    onPanResponderRelease:(_,gesture)=>drag.setValue(gesture.dx*1.25),
+    onPanResponderTerminate:()=>{},
+  })).current;
+  return <View style={s.holoStage} {...responder.panHandlers}>
+    <View style={s.holoHalo}/><View style={s.holoFloor}/>
+    <Animated.View style={[s.holoFigure,{transform:[{perspective:850},{rotateY:rotation}]}]}>
+      <View style={s.holoHead}><View style={s.holoBrow}/><View style={s.holoEyes}><View style={s.holoEye}/><View style={s.holoEye}/></View><View style={s.holoJaw}/></View>
+      <View style={s.holoNeck}/><View style={s.holoShoulders}/><View style={s.holoChest}><View style={s.holoChestLine}/><View style={s.holoChestCore}/><View style={s.holoChestLine}/></View>
+      <View style={[s.holoArm,s.holoArmLeft]}/><View style={[s.holoArm,s.holoArmRight]}/><View style={s.holoWaist}/>
+      <View style={s.holoLegs}><View style={s.holoLeg}/><View style={s.holoLeg}/></View>
+    </Animated.View>
+    <Text style={s.holoLabel}>ULTRON HOLOGRAM · DOKUN VE DÖNDÜR</Text>
+  </View>;
+}
 function Action({title,sub,onPress}:{title:string;sub:string;onPress:()=>void}) { return <Pressable onPress={onPress} style={s.action}><Text style={s.actionTitle}>{title}</Text><Text style={s.actionSub}>{sub}</Text></Pressable>; }
 function Metric({label,value}:{label:string;value:string}) { return <View style={s.metric}><Text style={s.metricValue}>{value}</Text><Text style={s.metricLabel}>{label}</Text></View>; }
 const s=StyleSheet.create({
- root:{flex:1,backgroundColor:'#090b0f'},top:{paddingHorizontal:20,paddingTop:10,paddingBottom:12,borderBottomWidth:1,borderColor:'#252a32',flexDirection:'row',justifyContent:'space-between',alignItems:'center'},kicker:{fontSize:9,letterSpacing:2,color:muted},logo:{fontSize:27,fontWeight:'900',letterSpacing:4,color:'#f0f1f3'},status:{flexDirection:'row',alignItems:'center',gap:7},dot:{width:7,height:7,borderRadius:7,backgroundColor:red},statusText:{fontSize:8,letterSpacing:1,color:muted},body:{padding:16,gap:12},hero:{alignItems:'center',paddingVertical:18,paddingHorizontal:14,borderWidth:1,borderColor:'#292d35',backgroundColor:'#101319',borderRadius:18},overline:{fontSize:9,letterSpacing:2,color:red},orb:{width:196,height:196,borderRadius:100,borderWidth:1,borderColor:'#79232b',marginVertical:18,alignItems:'center',justifyContent:'center',backgroundColor:'#160e12'},orbInner:{width:158,height:158,borderRadius:80,borderWidth:2,borderColor:'#c32b35',alignItems:'center',justifyContent:'center',backgroundColor:'#211014'},face:{fontSize:43,color:'#cbd0d7',fontWeight:'900'},core:{fontSize:70,color:red},eye:{color:red,fontSize:13,letterSpacing:2,marginTop:8},heroTitle:{fontSize:18,color:'#f2f3f4',fontWeight:'800',letterSpacing:3},sub:{color:muted,fontSize:12,lineHeight:19,textAlign:'center',marginTop:6,marginBottom:4},outline:{borderColor:'#713039',borderWidth:1,padding:12,borderRadius:8,marginTop:12},outlineText:{color:'#f18b91',fontSize:10,letterSpacing:1,textAlign:'center'},grid:{flexDirection:'row',flexWrap:'wrap',gap:10,marginTop:4},action:{width:'47%',flexGrow:1,minHeight:76,backgroundColor:'#11151b',borderWidth:1,borderColor:'#292e37',borderRadius:10,padding:13,justifyContent:'center'},actionTitle:{color:'#e8e9eb',fontWeight:'800',fontSize:11,letterSpacing:1},actionSub:{color:muted,fontSize:10,marginTop:6,lineHeight:15},section:{color:'#f1f2f4',fontSize:18,fontWeight:'800',letterSpacing:2,marginTop:6},groupTitle:{color:'#f18b91',fontSize:10,fontWeight:'800',letterSpacing:1.5,marginTop:18,marginBottom:4},chatBox:{minHeight:170,backgroundColor:'#101319',borderWidth:1,borderColor:'#292e37',borderRadius:12,padding:10,gap:10,marginTop:12},bubble:{padding:11,borderRadius:9,borderWidth:1,borderColor:'#303640'},userBubble:{backgroundColor:'#1a1418',alignSelf:'flex-end',maxWidth:'92%'},botBubble:{backgroundColor:'#111821',alignSelf:'flex-start',maxWidth:'96%'},role:{color:red,fontSize:9,letterSpacing:1,marginBottom:5},message:{color:'#e5e7eb',fontSize:12,lineHeight:18},input:{backgroundColor:'#12161d',borderColor:'#343943',borderWidth:1,borderRadius:9,color:'white',padding:12,minHeight:48,marginTop:10},primary:{backgroundColor:'#a91f2a',padding:14,borderRadius:8,alignItems:'center',marginTop:8},primaryText:{color:'white',fontWeight:'900',letterSpacing:2},metricRow:{flexDirection:'row',gap:10,marginTop:14},metric:{flex:1,backgroundColor:'#11151b',padding:14,borderRadius:10,borderWidth:1,borderColor:'#292e37'},metricValue:{color:red,fontSize:28,fontWeight:'900'},metricLabel:{color:muted,fontSize:9,letterSpacing:1,marginTop:4},noteCard:{backgroundColor:'#11151b',padding:12,borderRadius:9,borderWidth:1,borderColor:'#292e37',marginTop:7,flexDirection:'row',alignItems:'center',gap:8},delete:{color:'#f18b91',fontSize:9,fontWeight:'800'},dangerButton:{borderWidth:1,borderColor:'#713039',padding:12,borderRadius:8,marginTop:20},noteText:{color:muted,fontSize:11,lineHeight:19,marginTop:16},sources:{marginTop:12,padding:12,backgroundColor:'#101319',borderWidth:1,borderColor:'#292e37',borderRadius:9,gap:10},sourceTitle:{color:'#f0b0b4',fontSize:12,fontWeight:'700',marginTop:5},sourceUrl:{color:muted,fontSize:9,marginTop:3},nav:{flexDirection:'row',borderTopWidth:1,borderColor:'#292e37',backgroundColor:'#0c0f14',paddingTop:10},navItem:{flex:1,alignItems:'center',gap:7,paddingHorizontal:2},navText:{fontSize:8,letterSpacing:0.6,color:muted,fontWeight:'700'},navLine:{height:2,width:24,backgroundColor:'transparent'},infoCard:{backgroundColor:'#11151b',padding:14,borderRadius:10,borderWidth:1,borderColor:'#292e37',marginTop:8},link:{color:'#f18b91',fontSize:10,fontWeight:'800',marginTop:10},modeButton:{borderWidth:1,borderColor:'#713039',borderRadius:8,padding:11,marginTop:12,alignItems:'center'},modeActive:{backgroundColor:'#251217'},modeNote:{backgroundColor:'#11151b',borderWidth:1,borderColor:'#292e37',borderRadius:9,padding:12,marginTop:8},noteText2:{color:muted,fontSize:11,lineHeight:18}
+ root:{flex:1,backgroundColor:'#090b0f'},
+ holoStage:{width:'100%',height:282,alignItems:'center',justifyContent:'center',marginVertical:4,overflow:'hidden'},holoHalo:{position:'absolute',width:214,height:214,borderRadius:110,borderWidth:1,borderColor:'#6e2029',backgroundColor:'#190b10',opacity:0.75},holoFloor:{position:'absolute',bottom:22,width:170,height:2,backgroundColor:'#b52635',opacity:0.7,shadowColor:red,shadowOpacity:1,shadowRadius:14},holoFigure:{width:116,height:232,alignItems:'center',justifyContent:'flex-start',shadowColor:red,shadowOpacity:0.9,shadowRadius:16},holoHead:{width:48,height:55,borderWidth:2,borderColor:'#ff5964',borderTopLeftRadius:18,borderTopRightRadius:18,borderBottomLeftRadius:12,borderBottomRightRadius:12,backgroundColor:'#3a1019',alignItems:'center',paddingTop:17,shadowColor:red,shadowOpacity:1,shadowRadius:12},holoBrow:{position:'absolute',top:11,width:34,height:2,backgroundColor:'#ff8b91'},holoEyes:{flexDirection:'row',gap:9},holoEye:{width:8,height:3,backgroundColor:'#ff303d',shadowColor:red,shadowOpacity:1,shadowRadius:6},holoJaw:{position:'absolute',bottom:7,width:25,height:7,borderBottomWidth:2,borderColor:'#ff5964'},holoNeck:{width:17,height:12,backgroundColor:'#8c2430',borderLeftWidth:1,borderRightWidth:1,borderColor:'#ff5964'},holoShoulders:{width:104,height:25,backgroundColor:'#6d1b27',borderWidth:1,borderColor:'#ff5964',borderTopLeftRadius:22,borderTopRightRadius:22,marginTop:-1},holoChest:{width:69,height:72,backgroundColor:'#3c111b',borderWidth:1,borderColor:'#e93b49',alignItems:'center',justifyContent:'space-evenly',marginTop:-2},holoChestLine:{width:42,height:2,backgroundColor:'#ff5964',opacity:0.8},holoChestCore:{width:22,height:22,borderRadius:12,borderWidth:2,borderColor:'#ff5964',backgroundColor:'#e52a3a',shadowColor:red,shadowOpacity:1,shadowRadius:12},holoArm:{position:'absolute',top:91,width:13,height:72,backgroundColor:'#7a202c',borderWidth:1,borderColor:'#ff5964',borderRadius:9},holoArmLeft:{left:0,transform:[{rotate:'12deg'}]},holoArmRight:{right:0,transform:[{rotate:'-12deg'}]},holoWaist:{width:52,height:22,backgroundColor:'#641923',borderWidth:1,borderColor:'#f24b57',marginTop:-1},holoLegs:{width:57,height:57,flexDirection:'row',justifyContent:'space-between'},holoLeg:{width:22,height:55,backgroundColor:'#5b1823',borderWidth:1,borderColor:'#ed4a56',borderBottomLeftRadius:7,borderBottomRightRadius:7},holoLabel:{position:'absolute',bottom:0,color:'#e56b75',fontSize:8,letterSpacing:1.4},visualPicker:{flexDirection:'row',flexWrap:'wrap',justifyContent:'center',gap:6,marginTop:2},visualOption:{paddingVertical:8,paddingHorizontal:10,borderRadius:20,borderWidth:1,borderColor:'#4b252c',backgroundColor:'#11151b'},visualOptionActive:{backgroundColor:'#35121a',borderColor:'#d43b47'},visualOptionText:{color:muted,fontSize:8,letterSpacing:0.7},visualOptionTextActive:{color:'#ff8b91',fontWeight:'800'},settingChoices:{flexDirection:'row',flexWrap:'wrap',gap:8},settingChoice:{borderWidth:1,borderColor:'#343943',borderRadius:8,padding:12,backgroundColor:'#11151b'},settingChoiceActive:{borderColor:'#d43b47',backgroundColor:'#251217'},settingChoiceText:{color:muted,fontSize:11},settingChoiceTextActive:{color:'#ff8b91',fontWeight:'800'},introOverlay:{position:'absolute',top:0,left:0,right:0,bottom:0,zIndex:99,elevation:99,backgroundColor:'#07090d',alignItems:'center',justifyContent:'center'},introKicker:{color:'#d34a55',fontSize:9,letterSpacing:3,marginBottom:28},introAssembly:{width:180,height:180,alignItems:'center',justifyContent:'center'},introPlate:{position:'absolute',backgroundColor:'#9b2531',borderWidth:1,borderColor:'#ff6974',shadowColor:red,shadowOpacity:0.8,shadowRadius:10},introPlateTop:{width:104,height:12,top:22},introPlateBottom:{width:104,height:12,bottom:22},introPlateLeft:{width:12,height:100,left:24},introPlateRight:{width:12,height:100,right:24},introCore:{width:68,height:68,borderRadius:36,borderWidth:2,borderColor:'#ff5663',backgroundColor:'#5a111c',alignItems:'center',justifyContent:'center',shadowColor:red,shadowOpacity:1,shadowRadius:22},introCoreText:{color:'#ffb0b5',fontSize:34,fontWeight:'900'},introLogo:{color:'#f3f3f5',fontSize:26,fontWeight:'900',letterSpacing:8,marginTop:28},introReady:{color:'#e64b57',fontSize:9,letterSpacing:4,marginTop:10},top:{paddingHorizontal:20,paddingTop:10,paddingBottom:12,borderBottomWidth:1,borderColor:'#252a32',flexDirection:'row',justifyContent:'space-between',alignItems:'center'},kicker:{fontSize:9,letterSpacing:2,color:muted},logo:{fontSize:27,fontWeight:'900',letterSpacing:4,color:'#f0f1f3'},status:{flexDirection:'row',alignItems:'center',gap:7},dot:{width:7,height:7,borderRadius:7,backgroundColor:red},statusText:{fontSize:8,letterSpacing:1,color:muted},body:{padding:16,gap:12},hero:{alignItems:'center',paddingVertical:18,paddingHorizontal:14,borderWidth:1,borderColor:'#292d35',backgroundColor:'#101319',borderRadius:18},overline:{fontSize:9,letterSpacing:2,color:red},orb:{width:196,height:196,borderRadius:100,borderWidth:1,borderColor:'#79232b',marginVertical:18,alignItems:'center',justifyContent:'center',backgroundColor:'#160e12'},orbInner:{width:158,height:158,borderRadius:80,borderWidth:2,borderColor:'#c32b35',alignItems:'center',justifyContent:'center',backgroundColor:'#211014'},face:{fontSize:43,color:'#cbd0d7',fontWeight:'900'},core:{fontSize:70,color:red},eye:{color:red,fontSize:13,letterSpacing:2,marginTop:8},heroTitle:{fontSize:18,color:'#f2f3f4',fontWeight:'800',letterSpacing:3},sub:{color:muted,fontSize:12,lineHeight:19,textAlign:'center',marginTop:6,marginBottom:4},outline:{borderColor:'#713039',borderWidth:1,padding:12,borderRadius:8,marginTop:12},outlineText:{color:'#f18b91',fontSize:10,letterSpacing:1,textAlign:'center'},grid:{flexDirection:'row',flexWrap:'wrap',gap:10,marginTop:4},action:{width:'47%',flexGrow:1,minHeight:76,backgroundColor:'#11151b',borderWidth:1,borderColor:'#292e37',borderRadius:10,padding:13,justifyContent:'center'},actionTitle:{color:'#e8e9eb',fontWeight:'800',fontSize:11,letterSpacing:1},actionSub:{color:muted,fontSize:10,marginTop:6,lineHeight:15},section:{color:'#f1f2f4',fontSize:18,fontWeight:'800',letterSpacing:2,marginTop:6},groupTitle:{color:'#f18b91',fontSize:10,fontWeight:'800',letterSpacing:1.5,marginTop:18,marginBottom:4},chatBox:{minHeight:170,backgroundColor:'#101319',borderWidth:1,borderColor:'#292e37',borderRadius:12,padding:10,gap:10,marginTop:12},bubble:{padding:11,borderRadius:9,borderWidth:1,borderColor:'#303640'},userBubble:{backgroundColor:'#1a1418',alignSelf:'flex-end',maxWidth:'92%'},botBubble:{backgroundColor:'#111821',alignSelf:'flex-start',maxWidth:'96%'},role:{color:red,fontSize:9,letterSpacing:1,marginBottom:5},message:{color:'#e5e7eb',fontSize:12,lineHeight:18},input:{backgroundColor:'#12161d',borderColor:'#343943',borderWidth:1,borderRadius:9,color:'white',padding:12,minHeight:48,marginTop:10},primary:{backgroundColor:'#a91f2a',padding:14,borderRadius:8,alignItems:'center',marginTop:8},primaryText:{color:'white',fontWeight:'900',letterSpacing:2},metricRow:{flexDirection:'row',gap:10,marginTop:14},metric:{flex:1,backgroundColor:'#11151b',padding:14,borderRadius:10,borderWidth:1,borderColor:'#292e37'},metricValue:{color:red,fontSize:28,fontWeight:'900'},metricLabel:{color:muted,fontSize:9,letterSpacing:1,marginTop:4},noteCard:{backgroundColor:'#11151b',padding:12,borderRadius:9,borderWidth:1,borderColor:'#292e37',marginTop:7,flexDirection:'row',alignItems:'center',gap:8},delete:{color:'#f18b91',fontSize:9,fontWeight:'800'},dangerButton:{borderWidth:1,borderColor:'#713039',padding:12,borderRadius:8,marginTop:20},noteText:{color:muted,fontSize:11,lineHeight:19,marginTop:16},sources:{marginTop:12,padding:12,backgroundColor:'#101319',borderWidth:1,borderColor:'#292e37',borderRadius:9,gap:10},sourceTitle:{color:'#f0b0b4',fontSize:12,fontWeight:'700',marginTop:5},sourceUrl:{color:muted,fontSize:9,marginTop:3},nav:{flexDirection:'row',borderTopWidth:1,borderColor:'#292e37',backgroundColor:'#0c0f14',paddingTop:10},navItem:{flex:1,alignItems:'center',gap:7,paddingHorizontal:2},navText:{fontSize:8,letterSpacing:0.6,color:muted,fontWeight:'700'},navLine:{height:2,width:24,backgroundColor:'transparent'},infoCard:{backgroundColor:'#11151b',padding:14,borderRadius:10,borderWidth:1,borderColor:'#292e37',marginTop:8},link:{color:'#f18b91',fontSize:10,fontWeight:'800',marginTop:10},modeButton:{borderWidth:1,borderColor:'#713039',borderRadius:8,padding:11,marginTop:12,alignItems:'center'},modeActive:{backgroundColor:'#251217'},modeNote:{backgroundColor:'#11151b',borderWidth:1,borderColor:'#292e37',borderRadius:9,padding:12,marginTop:8},noteText2:{color:muted,fontSize:11,lineHeight:18}
 });
