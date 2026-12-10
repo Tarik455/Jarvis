@@ -68,14 +68,13 @@ export async function loadLocalModel(path?: string) {
 
 function cleanModelAnswer(raw: string): string {
   // Qwen can emit private reasoning blocks. Never display or save those blocks.
-  let answer = raw
-    .replace(/<think>[\\s\\S]*?<\\/think>/gi, '')
-    .replace(/<analysis>[\\s\\S]*?<\\/analysis>/gi, '')
-    .replace(/<think>[\\s\\S]*$/gi, '')
-    .replace(/<analysis>[\\s\\S]*$/gi, '')
-    .replace(/^\\s*(?:analysis|thinking|reasoning)\\s*[:：-]\\s*/i, '')
+  return raw
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<analysis>[\s\S]*?<\/analysis>/gi, '')
+    .replace(/<think>[\s\S]*$/gi, '')
+    .replace(/<analysis>[\s\S]*$/gi, '')
+    .replace(/^\s*(?:analysis|thinking|reasoning)\s*[:：-]\s*/i, '')
     .trim();
-  return answer;
 }
 
 export async function askLocalModel(
