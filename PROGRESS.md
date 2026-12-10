@@ -29,3 +29,14 @@
 - [x] Anahtar gerektirmeyen genel web arama katmanı (DuckDuckGo HTML) ve Wikipedia yedeği; sağlayıcı kısıtlamaları olabilir.\n- [ ] Güvenilir ve kararlı arama sağlayıcısı için güvenli sunucu proxy'si.
 - [ ] Kullanıcı başlatmalı Android foreground ses servisi (native geliştirme gerekli).
 - [ ] Android MediaProjection ile açık onaylı ekran analizi (native geliştirme gerekli).
+
+
+## Sonraki arayüz iyileştirmesi
+- [x] Android durum ve gezinme çubukları için safe-area yerleşimi eklendi.
+- [x] Ana ekrana Ultron yüzü / enerji çekirdeği arasında geçiş korundu.
+- [x] Uygulama kısayolları ve izin yönetimi için ayrı Bağlantılar sekmesi eklendi.
+- [x] YouTube / Instagram bağlantıları HTTPS uygulama bağlantısı ve hata geri bildirimiyle yenilendi.
+- [x] Sohbet için internet araştırması aç/kapat kontrolü eklendi; çevrimdışı LLM'in henüz bulunmadığı açıkça gösteriliyor.
+- [x] SQLite hafızasına kullanıcı notları ekleme/silme ve tüm hafızayı temizleme eklendi.
+- [ ] Yeni Android Release APK fiziksel cihazda test edilecek.
+- [ ] Yerel LLM, Whisper ve Piper/Sherpa native entegrasyonları ayrı geliştirme aşamalarında tamamlanacak.
