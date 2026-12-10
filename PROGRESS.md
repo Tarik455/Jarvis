@@ -22,3 +22,10 @@
 - [ ] Device capability benchmark and model recommendation
 - [ ] EAS Android APK build and physical-device QA
 - [ ] Automated tests and accessibility pass
+
+- [x] İlk internet araştırma katmanı: Wikipedia açık API araması ve kaynak bağlantıları.
+- [x] ULTRON kişilik profili ve güvenli araç kullanım yönergeleri.
+- [x] Android arka plan/ekran erişimi için izin ve mimari sınırları belgelendi.
+- [ ] Genel web arama sağlayıcısı ve güvenli sunucu proxy'si.
+- [ ] Kullanıcı başlatmalı Android foreground ses servisi (native geliştirme gerekli).
+- [ ] Android MediaProjection ile açık onaylı ekran analizi (native geliştirme gerekli).
