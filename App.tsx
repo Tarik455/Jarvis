@@ -97,7 +97,7 @@ function AppShell() {
     setMessages(old => [user, ...old]);
     await saveMessage('user', text);
     const botId = Date.now() + 1;
-    setMessages(old => [{ id: botId, role: 'assistant', text: 'ULTRON hazırlanıyor…' }, ...old]);
+    setMessages(old => [{ id: botId, role: 'assistant', text: 'ULTRON yanıt hazırlıyor…' }, ...old]);
     let answer = '';
     try {
       let researchContext = '';
@@ -116,8 +116,8 @@ function AppShell() {
           { role: 'system', content: ULTRON_PERSONALITY.systemPrompt },
           ...history,
           { role: 'user', content: userContent },
-        ], token => setMessages(old => old.map(m => m.id === botId
-          ? { ...m, text: (m.text === 'ULTRON hazırlanıyor…' ? '' : m.text) + token } : m)));
+        ]);
+        if (!answer.trim()) answer = 'Yanıt oluşturamadım. Sorunu biraz farklı ifade ederek tekrar deneyebilir misin?';
       } else if (online) {
         answer = researchContext
           ? 'İnternet araştırması tamamlandı. Yerel yapay zekâ yüklenmediği için bulunan sonuçları doğrudan gösteriyorum:\n\n' + researchContext
@@ -247,7 +247,7 @@ function AppShell() {
           <Text style={s.section}>ULTRON İLETİŞİMİ</Text>
           <Text style={s.sub}>ULTRON kişilik profili ve kaynaklı internet araştırması.</Text>
           <Pressable style={[s.modeButton,online&&s.modeActive]} onPress={()=>setOnline(v=>!v)}><Text style={s.outlineText}>İNTERNET ARAŞTIRMASI: {online?'AÇIK':'KAPALI'} · DEĞİŞTİR</Text></Pressable>
-          <View style={s.modeNote}><Text style={s.noteText}>{online?'Sorular DuckDuckGo ve gerektiğinde Wikipedia üzerinden aranır. İnternet bağlantısı gerekir.':'Çevrimdışı arayüz ve geçmiş kullanılabilir; yerel LLM henüz entegre edilmedi.'}</Text></View>
+          <View style={s.modeNote}><Text style={s.noteText}>{online?'Sorular DuckDuckGo ve gerektiğinde Wikipedia üzerinden aranır. İnternet bağlantısı gerekir.':'Yerel model yüklüyse sohbet cihazında çalışır. Modeli Ayarlar bölümünden indirip belleğe yükle.'}</Text></View>
           <View style={s.chatBox}>{messages.length===0?<Text style={s.sub}>Henüz konuşma yok.</Text>:messages.map(m=><View key={m.id} style={[s.bubble,m.role==='user'?s.userBubble:s.botBubble]}><Text style={s.role}>{m.role==='user'?'SEN':'ULTRON'}</Text><Text style={s.message}>{m.text}</Text></View>)}</View>
           {sources.length>0&&<View style={s.sources}><Text style={s.role}>ARAŞTIRMA KAYNAKLARI</Text>{sources.map((source,i)=><Pressable key={source.url+i} onPress={()=>openExternal(source.url,'Kaynak')}><Text style={s.sourceTitle}>{i+1}. {source.title}</Text><Text style={s.sourceUrl}>{source.url}</Text></Pressable>)}</View>}
           <TextInput value={prompt} onChangeText={setPrompt} placeholder="ULTRON'a mesaj yaz..." placeholderTextColor={muted} style={s.input} multiline/>
