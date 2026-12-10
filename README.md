@@ -47,5 +47,6 @@ Android arka plan ve ekran erişimi sınırları için `docs/ANDROID_BACKGROUND_
 - Model kaynak: https://huggingface.co/axteam/Qwen3.5-0.8B-GGUF
 
 
+
 ## Android "Ultron" uyandırma kelimesi
-Arka planda sesle etkinleşme için gereken mimari ve kurulum ön koşulları [docs/WAKE_WORD_ANDROID.md](docs/WAKE_WORD_ANDROID.md) dosyasında açıklanmıştır. Bu özellik henüz çalışan APK'ya dahil değildir; özel Porcupine keyword dosyası, güvenli AccessKey yapılandırması ve Android foreground microphone service tamamlanıp gerçek cihazda doğrulanmadan hazır olarak işaretlenmeyecektir.
+Bireysel geliştiriciye uygun açık kaynak sherpa-onnx seçeneği ve önemli Türkçe model kısıtı [docs/WAKE_WORD_ANDROID.md](docs/WAKE_WORD_ANDROID.md) dosyasında belgelenmiştir. Türkçe algılama modeli ve Android foreground service doğrulanmadan özellik hazır olarak işaretlenmeyecektir.
