@@ -27,6 +27,7 @@ foreach(spm_tool spm_decode spm_encode spm_export_vocab spm_normalize spm_train)
   endif()
 endforeach()
 add_library(ultron_pockettts_jni SHARED "${POCKET_CPP}" "${ULTRON_ROOT}/vendor/pockettts/jni_bridge.cpp")
+target_compile_definitions(ultron_pockettts_jni PRIVATE PTT_SHARED_LIB)
 target_include_directories(ultron_pockettts_jni PRIVATE
   "${ORT_HEADERS}"
   "${ORT_HEADERS}/onnxruntime/core/session"
