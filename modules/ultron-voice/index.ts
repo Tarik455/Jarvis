@@ -17,6 +17,7 @@ export const UltronVoice = {
   isModelInstalled: (): Promise<boolean> => NativeVoice.isModelInstalled(),
   startWakeWord: (): Promise<boolean> => NativeVoice.startWakeWord(),
   stopWakeWord: (): Promise<boolean> => NativeVoice.stopWakeWord(),
+  setWakeWordPaused: (paused: boolean): Promise<boolean> => NativeVoice.setWakeWordPaused(paused),
   startDictation: (): Promise<boolean> => NativeVoice.startDictation(),
   stopDictation: (): Promise<boolean> => NativeVoice.stopDictation(),
   consumeWakeChatRequest: (): Promise<boolean> => NativeVoice.consumeWakeChatRequest(),
