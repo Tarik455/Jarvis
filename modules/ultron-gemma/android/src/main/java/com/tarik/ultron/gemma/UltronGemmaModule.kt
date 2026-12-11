@@ -72,7 +72,7 @@ class UltronGemmaModule : Module() {
           ?: throw IllegalStateException("Android context kullanılamıyor.")
         val file = File(Uri.parse(modelPath).path ?: modelPath)
         if (!file.isFile || file.length() < 2_500_000_000L) {
-          throw IllegalArgumentException("Gemma 4 E4B model dosyası eksik.")
+          throw IllegalArgumentException("Gemma 4 E2B model dosyası eksik.")
         }
         verifyModelFile(context, file)
       }
@@ -83,7 +83,7 @@ class UltronGemmaModule : Module() {
         val context = appContext.reactContext?.applicationContext
           ?: throw IllegalStateException("Android context kullanılamıyor.")
         val file = File(Uri.parse(modelPath).path ?: modelPath)
-        if (!file.isFile || file.length() < 3_400_000_000L) {
+        if (!file.isFile || file.length() < 2_500_000_000L) {
           throw IllegalArgumentException("Gemma 4 E4B model dosyası eksik veya bozuk.")
         }
         if (engine != null && loadedPath == file.absolutePath) return@withContext true
