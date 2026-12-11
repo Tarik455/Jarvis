@@ -6,7 +6,7 @@ OUT="$WORK/onnx"
 PACK_DIR="$ROOT/build/model-packs"
 VENV="$WORK/.venv"
 PIN="a018128eac468b0387f4f2fb39bad89b84ba5af3"
-UPSTREAM="https://raw.githubusercontent.com/The-unknown-Shadowman/PocketTTS-Android-Engine/\${PIN}"
+UPSTREAM="https://raw.githubusercontent.com/The-unknown-Shadowman/PocketTTS-Android-Engine/${PIN}"
 HF="https://huggingface.co/wite-tech/pocket-tts-turkish/resolve/main"
 command -v uv >/dev/null || { echo "uv is required"; exit 1; }
 command -v ffmpeg >/dev/null || { echo "ffmpeg is required"; exit 1; }
