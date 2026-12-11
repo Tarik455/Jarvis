@@ -5,6 +5,7 @@ export type UltronSettings = {
   voiceEnabled: boolean;
   visualMode: 'FACE' | 'CORE' | 'HOLOGRAM';
   introEnabled: boolean;
+  voiceIdentifier?: string;
 };
 
 const KEY = 'ultron.settings.v1';
@@ -13,6 +14,7 @@ export const DEFAULT_SETTINGS: UltronSettings = {
   voiceEnabled: true,
   visualMode: 'HOLOGRAM',
   introEnabled: true,
+  voiceIdentifier: undefined,
 };
 
 export async function readSettings(): Promise<UltronSettings> {
@@ -25,6 +27,7 @@ export async function readSettings(): Promise<UltronSettings> {
       voiceEnabled: typeof parsed.voiceEnabled === 'boolean' ? parsed.voiceEnabled : DEFAULT_SETTINGS.voiceEnabled,
       visualMode: parsed.visualMode === 'CORE' || parsed.visualMode === 'HOLOGRAM' ? parsed.visualMode : 'FACE',
       introEnabled: typeof parsed.introEnabled === 'boolean' ? parsed.introEnabled : DEFAULT_SETTINGS.introEnabled,
+      voiceIdentifier: typeof parsed.voiceIdentifier === 'string' ? parsed.voiceIdentifier : undefined,
     };
   } catch {
     return DEFAULT_SETTINGS;
