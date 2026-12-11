@@ -71,7 +71,10 @@ class UltronNotificationListenerService : NotificationListenerService() {
       if (key != lastSpokenKey) {
         lastSpokenKey = key
         val summary = if (isCall) "Gelen arama var. ${title.ifBlank { "Arayan kişi" }}." else summarize(appLabel, title, text)
-        if (ttsReady) tts?.speak(summary, TextToSpeech.QUEUE_ADD, null, key)
+        if (ttsReady) {
+          applyUltronVoice()
+          tts?.speak(summary, TextToSpeech.QUEUE_ADD, null, key)
+        }
       }
     }
   }
