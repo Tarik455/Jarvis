@@ -92,6 +92,20 @@ class UltronVoiceModule : Module() {
       dictationRecognizer = null
     }
 
+    AsyncFunction("speak") { text: String, promise: Promise ->
+      val context = appContext.reactContext?.applicationContext
+      if (context == null) {
+        promise.reject("E_CONTEXT", "Android context kullanılamıyor.", null)
+      } else {
+        UltronSpeechRuntime.speak(context, text) { promise.resolve(true) }
+      }
+    }
+
+    AsyncFunction("stopSpeaking") {
+      UltronSpeechRuntime.stop()
+      true
+    }
+
     AsyncFunction("startDictation") {
       val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
       if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) throw SecurityException("Mikrofon izni gerekli.")
