@@ -69,7 +69,7 @@ class UltronGemmaModule : Module() {
       withContext(Dispatchers.IO) {
         val context = appContext.reactContext?.applicationContext
           ?: throw IllegalStateException("Android context kullanılamıyor.")
-        val file = File(modelPath)
+        val file = File(Uri.parse(modelPath).path ?: modelPath)
         if (!file.isFile || file.length() < 3_400_000_000L) {
           throw IllegalArgumentException("Gemma 4 E4B model dosyası eksik.")
         }
