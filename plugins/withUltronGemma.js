@@ -4,8 +4,8 @@ function withUltronGemma(config) {
   config = withGradleProperties(config, (mod) => {
     const props = mod.modResults;
     const existing = props.find((item) => item.type === 'property' && item.key === 'android.kotlinVersion');
-    if (existing) existing.value = '2.4.0';
-    else props.push({ type: 'property', key: 'android.kotlinVersion', value: '2.4.0' });
+    if (existing) existing.value = '2.2.20';
+    else props.push({ type: 'property', key: 'android.kotlinVersion', value: '2.2.20' });
     return mod;
   });
 
