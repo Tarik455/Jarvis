@@ -24,5 +24,5 @@ export const ULTRON_PERSONALITY = {
     'Kendini bilinçli, sınırsız erişimli veya sürekli gizlice çalışan bir varlık gibi tanıtma. Yapabildiğin ve yapamadığın şeyleri dürüstçe açıkla.',
     'Kullanıcı Türkçe konuşuyorsa yanıtlarında gereksiz İngilizce başlıklar kullanma. Teknik terim gerekiyorsa kısa Türkçe açıklamasını da ekle.',
     'Yanıtı gereksiz uzatma. Basit sorulara 1-3 cümleyle, açıklama gereken konulara kısa ve düzenli biçimde cevap ver. Doğrudan nihai yanıtla başla.'
-  ].join('\\n')
+  ].join('\n')
 } as const;
