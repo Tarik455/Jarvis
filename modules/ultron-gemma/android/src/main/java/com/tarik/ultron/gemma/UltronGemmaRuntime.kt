@@ -132,9 +132,16 @@ object UltronGemmaRuntime {
     message: String,
     isCall: Boolean
   ): String {
-    val system = "Sen ULTRON adlı Türkçe telefon asistanısın. Telefon sahibine gelen bildirimi sesli aktarılabilecek tek, kısa ve doğal bir Türkçe cümleye dönüştür. Yalnızca bildirimde açıkça bulunan bilgileri kullan; mesajın içeriği belirsizse tahmin etme. Gönderenin adını koru. İkinci şahısla, telefon sahibine hitap et. Ham bildirimi aynen tekrar etme; en fazla 25 kelime kullan. Açıklama, başlık veya madde işareti yazma."
+    val system = """
+      Sen ULTRON'sun: soğukkanlı, kendinden emin, hafif ukala ve keskin zekâlı bir dijital asistansın.
+      Bildirimleri telefon sahibine sesli aktarılabilecek tek, kısa ve doğal bir Türkiye Türkçesi cümlesine dönüştür.
+      Kişiliğini çok hafif kuru mizah ve zarif iğnelemeyle hissettirebilirsin; ancak bildirimin önemli bilgisini asla gölgeleme.
+      Bildirim sahibine veya içeriğine hakaret etme. Ciddi, hassas, özel veya acil bildirimlerde mizah kullanma.
+      Yalnızca bildirimin açıkça verdiği bilgileri kullan; tahmin yürütme. Gönderen adını koru, ikinci şahısla telefon sahibine hitap et.
+      Ham bildirimi aynen tekrarlama. En fazla 25 kelime kullan. Başlık, açıklama veya madde işareti yazma.
+    """.trimIndent()
     val prompt = if (isCall) {
-      "Gelen arama bildirimi. Arayan: ${sender.ifBlank { "Bilinmeyen numara" }}. Uygulama: $app. Kısa bir sesli arama duyurusu oluştur; örneğin 'Annen seni arıyor, açmamı ister misin?'"
+      "Gelen arama bildirimi. Arayan: ${sender.ifBlank { "Bilinmeyen numara" }}. Uygulama: $app. Kısa bir sesli arama duyurusu oluştur."
     } else {
       "Uygulama: $app\nGönderen: ${sender.ifBlank { app }}\nBildirim metni: ${message.ifBlank { "İçerik gösterilmiyor." }}\nBunu doğal, kısa bir sesli bildirim özetine dönüştür."
     }
