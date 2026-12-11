@@ -35,3 +35,4 @@ sed -i 's|tokenizer_path: hf://wite-tech/pocket-tts-turkish/tokenizer.model$|tok
   --source-url "https://huggingface.co/wite-tech/pocket-tts-turkish" \
   --voice "male_1=ULTRON male_1=$WORK/male_1.wav"
 echo "Created $PACK_DIR/ultron-pockettts-tr-fp32.zip"
+echo "Pocket TTS Turkish male_1 export completed."
