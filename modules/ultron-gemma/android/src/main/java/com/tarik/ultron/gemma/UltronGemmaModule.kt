@@ -2,6 +2,7 @@ package com.tarik.ultron.gemma
 
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import android.net.Uri
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Contents
@@ -18,13 +19,13 @@ import java.io.FileInputStream
 import java.security.MessageDigest
 
 /**
- * Native LiteRT-LM bridge for Gemma 4 E4B.
+ * Native LiteRT-LM bridge for Gemma 4 E2B.
  * The model file is downloaded to app-private storage by the TypeScript service;
  * it is never packaged inside the APK.
  */
 class UltronGemmaModule : Module() {
   companion object {
-    private const val MODEL_SHA256 = "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0"
+    private const val MODEL_SHA256 = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
   }
 
   private var engine: Engine? = null
@@ -70,7 +71,7 @@ class UltronGemmaModule : Module() {
         val context = appContext.reactContext?.applicationContext
           ?: throw IllegalStateException("Android context kullanılamıyor.")
         val file = File(Uri.parse(modelPath).path ?: modelPath)
-        if (!file.isFile || file.length() < 3_400_000_000L) {
+        if (!file.isFile || file.length() < 2_500_000_000L) {
           throw IllegalArgumentException("Gemma 4 E4B model dosyası eksik.")
         }
         verifyModelFile(context, file)
@@ -81,7 +82,7 @@ class UltronGemmaModule : Module() {
       withContext(Dispatchers.IO) {
         val context = appContext.reactContext?.applicationContext
           ?: throw IllegalStateException("Android context kullanılamıyor.")
-        val file = File(modelPath)
+        val file = File(Uri.parse(modelPath).path ?: modelPath)
         if (!file.isFile || file.length() < 3_400_000_000L) {
           throw IllegalArgumentException("Gemma 4 E4B model dosyası eksik veya bozuk.")
         }
@@ -112,7 +113,7 @@ class UltronGemmaModule : Module() {
           val memoryInfo = android.app.ActivityManager.MemoryInfo()
           (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager)
             .getMemoryInfo(memoryInfo)
-          if (memoryInfo.availMem < 4_000_000_000L) {
+          if (memoryInfo.availMem < 2_300_000_000L) {
             try { cpuEngine.close() } catch (_: Exception) {}
             throw IllegalStateException("Bu cihazda CPU modunda Gemma için yeterli boş bellek yok. GPU desteği kullanılamıyor.")
           }
