@@ -9,7 +9,7 @@ Android-first personal assistant built with Expo + React Native + TypeScript.
 - Android-safe shortcuts: dialer, SMS composer, YouTube and Instagram.
 - Calendar permission and event creation flow.
 - Notification permission foundation.
-- Clear separation for future local LLM (llama.rn), Whisper STT and offline TTS adapters.
+- On-device Gemma 4 E4B integration in progress through Google's LiteRT-LM Android runtime.
 
 ## Run
 1. Install Node.js LTS and Android Studio on a development computer.
@@ -38,15 +38,13 @@ Android arka plan ve ekran erişimi sınırları için `docs/ANDROID_BACKGROUND_
 
 
 ## Yerel yapay zekâ ve kalıcı ayarlar
-- İnternet araştırması, seslendirme ve ana ekran görünümü AsyncStorage ile cihazda saklanır; uygulama yeniden açıldığında geri yüklenir.
-- Yerel çıkarım motoru: `llama.rn@0.13.0-rc.13` (React Native New Architecture gerektirir).
-- İlk model: Qwen 3.5 0.8B Q4_K_M GGUF, yaklaşık 542 MB. Model dosyası ilk kullanımda Hugging Face üzerinden indirilir; sohbet çıkarımı cihazda yapılır.
-- Model indirme/yükleme: Ayarlar > Yerel Yapay Zekâ. Model yüklemesi kullanıcı tarafından başlatılır; bellek tüketimini azaltmak için 2048 bağlam ve CPU başlangıç profili kullanılır.
-- Bu uygulama sürümünde indirme dosya boyutuyla kontrol edilir; SHA-256 alanı kaynak deposunda belgelenmiştir ancak uygulama içi kriptografik checksum doğrulaması henüz eklenmemiştir.
-- llama.rn Android native modülü nedeniyle Expo Go değil, bağımsız APK gerekir. Android OpenCL kapalıdır; GPU hızlandırma cihazın desteklenen sürücüsü/SoC'si doğrulanmadan etkinleştirilmez.
-- Model kaynak: https://huggingface.co/axteam/Qwen3.5-0.8B-GGUF
-
-
+- Yerel model hedefi: Gemma 4 E4B Instruction-Tuned, LiteRT-LM Android runtime.
+- Model dosyası: yaklaşık 3.66 GB; ilk kullanımda Hugging Face LiteRT Community deposundan uygulamanın özel depolama alanına indirilir.
+- Model kaynağı: https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm
+- Android yerel köprüsü GPU arka ucunu dener; uyumsuz sürücü durumunda yeterli boş bellek varsa CPU'ya döner.
+- İndirilen dosya resmi SHA-256 özetiyle doğrulanır. Doğrulama başarılı olduktan sonra eski Qwen GGUF dosyaları depolama alanından temizlenir.
+- Model dosyası APK içine eklenmez; kullanıcı Ayarlar > Yerel Yapay Zekâ bölümünden indirir.
+- Bu entegrasyon dalında kaynak kod geçişi hazırlanmıştır; Android derlemesi ve gerçek cihaz testi henüz yapılmamıştır. Gemma E4B'nin çalışma hızı ve bellek ihtiyacı cihaza göre değişir.
 
 ## Android "Ultron" uyandırma kelimesi
 Bireysel geliştiriciye uygun açık kaynak sherpa-onnx seçeneği ve önemli Türkçe model kısıtı [docs/WAKE_WORD_ANDROID.md](docs/WAKE_WORD_ANDROID.md) dosyasında belgelenmiştir. Türkçe algılama modeli ve Android foreground service doğrulanmadan özellik hazır olarak işaretlenmeyecektir.
