@@ -19,7 +19,7 @@ import { UltronVoice } from './modules/ultron-voice';
 type Message = { id: number; role: 'user' | 'assistant'; text: string };
 type Tab = 'CORE' | 'CHAT' | 'APPS' | 'MEMORY' | 'SETTINGS';
 const dbPromise = SQLite.openDatabaseAsync('ultron.db');
-const red = '#FF0000';
+// ULTRON voice profile: prefer a local Turkish voice and use a lower pitch.\nconst red = '#FF0000';
 const muted = '#9299a5';
 
 async function initDb() {
