@@ -3,7 +3,7 @@ name: Build ULTRON Android APK
 on:
   push:
     branches: [ultron-mobile]
-    paths: [.github/workflows/android-apk.yml]
+    paths: [app.json]
   workflow_dispatch:
 
 permissions:
