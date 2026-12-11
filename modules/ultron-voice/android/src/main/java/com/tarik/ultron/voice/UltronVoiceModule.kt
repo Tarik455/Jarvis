@@ -5,6 +5,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.ComponentName
+import android.app.NotificationManager
+import android.provider.Settings
+import android.content.pm.PackageManager
+import android.net.Uri
+import org.json.JSONArray
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.Promise
@@ -42,7 +48,7 @@ class UltronVoiceModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("UltronVoice")
-    Events("onWakeWord", "onRecognizedText", "onVoiceStatus")
+    Events("onWakeWord", "onRecognizedText", "onVoiceStatus", "onNotificationPosted")
 
     OnCreate {
       val context = appContext.reactContext?.applicationContext ?: return@OnCreate
@@ -52,6 +58,11 @@ class UltronVoiceModule : Module() {
             UltronWakeWordService.ACTION_WAKE -> sendEvent("onWakeWord", mapOf("phrase" to "Ultron"))
             UltronWakeWordService.ACTION_COMMAND -> sendEvent("onRecognizedText", mapOf("text" to (intent.getStringExtra("text") ?: "")))
             UltronWakeWordService.ACTION_STATUS -> sendEvent("onVoiceStatus", mapOf("status" to (intent.getStringExtra("status") ?: "")))
+            UltronNotificationListenerService.ACTION_NOTIFICATION -> {
+              val raw = intent.getStringExtra("notification") ?: "{}"
+              val item = org.json.JSONObject(raw)
+              sendEvent("onNotificationPosted", mapOf("app" to item.optString("app"), "title" to item.optString("title"), "text" to item.optString("text"), "packageName" to item.optString("packageName")))
+            }
           }
         }
       }
@@ -59,6 +70,7 @@ class UltronVoiceModule : Module() {
         addAction(UltronWakeWordService.ACTION_WAKE)
         addAction(UltronWakeWordService.ACTION_COMMAND)
         addAction(UltronWakeWordService.ACTION_STATUS)
+        addAction(UltronNotificationListenerService.ACTION_NOTIFICATION)
       }
       receiver = eventReceiver
       ContextCompat.registerReceiver(context, eventReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -164,6 +176,66 @@ class UltronVoiceModule : Module() {
           archive?.delete()
         }
       }.start()
+    }
+
+    AsyncFunction("hasNotificationAccess") {
+      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction false
+      val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      manager.isNotificationListenerAccessGranted(ComponentName(context, UltronNotificationListenerService::class.java))
+    }
+
+    AsyncFunction("openNotificationAccessSettings") {
+      val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
+      context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      true
+    }
+
+    AsyncFunction("setNotificationReadAloud") { enabled: Boolean ->
+      val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
+      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE).edit().putBoolean("read_aloud", enabled).apply()
+      true
+    }
+
+    AsyncFunction("getRecentNotifications") {
+      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction emptyList<Map<String, Any>>()
+      val raw = context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE).getString("recent_notifications", "[]") ?: "[]"
+      val array = JSONArray(raw)
+      (0 until array.length()).map { index ->
+        val item = array.getJSONObject(index)
+        mapOf(
+          "id" to item.optString("id"),
+          "packageName" to item.optString("packageName"),
+          "app" to item.optString("app"),
+          "title" to item.optString("title"),
+          "text" to item.optString("text"),
+          "postedAt" to item.optLong("postedAt")
+        )
+      }
+    }
+
+    AsyncFunction("getInstalledApps") {
+      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction emptyList<Map<String, String>>()
+      val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+      context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+        .mapNotNull { resolve ->
+          val activity = resolve.activityInfo ?: return@mapNotNull null
+          if (activity.packageName == context.packageName) return@mapNotNull null
+          mapOf(
+            "packageName" to activity.packageName,
+            "label" to resolve.loadLabel(context.packageManager).toString()
+          )
+        }
+        .distinctBy { it["packageName"] }
+        .sortedBy { it["label"]?.lowercase() }
+    }
+
+    AsyncFunction("launchApp") { packageName: String ->
+      val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
+      val launch = context.packageManager.getLaunchIntentForPackage(packageName)
+        ?: throw IllegalArgumentException("Bu uygulama açılamıyor veya cihazda yüklü değil.")
+      launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      context.startActivity(launch)
+      true
     }
 
     AsyncFunction("startWakeWord") {
