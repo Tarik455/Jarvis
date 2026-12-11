@@ -409,7 +409,6 @@ function AppShell() {
             <Action title="TELEFON" sub="Arama ekranı" onPress={dial}/>
             <Action title="MESAJLAR" sub="SMS uygulaması" onPress={sms}/>
             <Action title="TAKVİM" sub="Etkinlik ekle" onPress={addCalendar}/>
-            <Action title="BAĞLANTILAR" sub="Uygulama ve izinler" onPress={()=>setTab('APPS')}/>
           </View>
         </>}
         {tab === 'CHAT' && <>
