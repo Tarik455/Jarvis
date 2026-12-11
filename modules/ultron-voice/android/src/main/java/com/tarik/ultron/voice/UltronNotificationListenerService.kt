@@ -7,8 +7,6 @@ import android.speech.tts.TextToSpeech
 import android.content.Intent
 import android.os.Bundle
 import java.util.Locale
-import org.json.JSONArray
-import org.json.JSONObject
 
 class UltronNotificationListenerService : NotificationListenerService() {
   companion object {
@@ -38,24 +36,11 @@ class UltronNotificationListenerService : NotificationListenerService() {
     val text = (extras.getCharSequence("android.bigText") ?: extras.getCharSequence("android.text"))?.toString()?.trim().orEmpty()
     if (title.isBlank() && text.isBlank()) return
     val appLabel = appLabel(sbn.packageName)
-    val item = JSONObject().apply {
-      put("id", sbn.key)
-      put("packageName", sbn.packageName)
-      put("app", appLabel)
-      put("title", title)
-      put("text", text)
-      put("postedAt", sbn.postTime)
-    }
-    synchronized(this) {
-      val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-      val old = try { JSONArray(prefs.getString(HISTORY, "[]")) } catch (_: Exception) { JSONArray() }
-      val next = JSONArray()
-      next.put(item)
-      for (i in 0 until minOf(old.length(), MAX_HISTORY - 1)) next.put(old.getJSONObject(i))
-      prefs.edit().putString(HISTORY, next.toString()).apply()
-    }
     val event = Intent(ACTION_NOTIFICATION).setPackage(packageName)
-      .putExtra("notification", item.toString())
+      .putExtra("app", appLabel)
+      .putExtra("title", title)
+      .putExtra("text", text)
+      .putExtra("packageName", sbn.packageName)
     sendBroadcast(event)
 
     val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
