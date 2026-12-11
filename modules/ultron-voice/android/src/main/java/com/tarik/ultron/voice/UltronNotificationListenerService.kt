@@ -47,7 +47,7 @@ class UltronNotificationListenerService : NotificationListenerService() {
     val isInstagramDm = sbn.packageName == "com.instagram.android" && isMessageNotification(sbn)
     val isWhatsApp = sbn.packageName == "com.whatsapp" || sbn.packageName == "com.whatsapp.w4b"
     val isCall = sbn.notification.category == android.app.Notification.CATEGORY_CALL
-    if (isWhatsApp && title.isNotBlank()) {
+    if (isWhatsApp && title.isNotBlank() && isMessageNotification(sbn)) {
       val knownChats = prefs.getStringSet("whatsapp_chat_candidates", emptySet())?.toMutableSet() ?: mutableSetOf()
       knownChats.add(title)
       prefs.edit().putStringSet("whatsapp_chat_candidates", knownChats).apply()
