@@ -70,7 +70,7 @@ class UltronNotificationListenerService : NotificationListenerService() {
       val key = sbn.key + ":" + sbn.postTime
       if (key != lastSpokenKey) {
         lastSpokenKey = key
-        val summary = if (isCall) "Gelen arama var. ${title.ifBlank { "Arayan kişi" }}." else summarize(appLabel, title, text)
+        val summary = if (isCall) callSummary(title) else summarize(appLabel, title, text)
         if (ttsReady) {
           applyUltronVoice()
           tts?.speak(summary, TextToSpeech.QUEUE_ADD, null, key)
@@ -133,14 +133,48 @@ class UltronNotificationListenerService : NotificationListenerService() {
     } catch (_: Exception) { pkg.substringAfterLast('.') }
   }
 
+  private fun callSummary(rawName: String): String {
+    val name = rawName.trim().ifBlank { "Bilinmeyen bir numara" }
+    val lower = name.lowercase(Locale("tr", "TR"))
+    val caller = when (lower) {
+      "annem", "anne", "mom", "mother" -> "Annen"
+      "babam", "baba", "dad", "father" -> "Baban"
+      "ablam" -> "Ablan"
+      "ağabeyim", "abim" -> "Ağabeyin"
+      "kardeşim" -> "Kardeşin"
+      "eşim" -> "Eşin"
+      "dedem" -> "Deden"
+      "ninem", "anneannem", "babaannem" -> "Ninen"
+      else -> "$name"
+    }
+    return "$caller seni arıyor. Açmamı ister misin?"
+  }
+
   private fun summarize(app: String, title: String, text: String): String {
     val sender = title.ifBlank { app }
-    val combined = (title + " " + text).lowercase(Locale("tr", "TR"))
-    if (combined.contains("reel") || combined.contains("reels") || combined.contains("video gönderdi") || combined.contains("video sent")) {
-      return "$sender sana $app üzerinden bir Reels veya video göndermiş."
+    val message = text.trim()
+    if (message.isBlank()) return "$sender, $app üzerinden sana bir bildirim göndermiş."
+    if (sensitive.containsMatchIn(message)) return "$sender sana $app üzerinden hassas bir bildirim göndermiş. İçeriğini güvenliğin için seslendirmiyorum."
+
+    val lower = message.lowercase(Locale("tr", "TR"))
+    val clean = message.replace(Regex("\\s+"), " ").trim().trimEnd('.', '!', '?')
+    val question = clean.endsWith("?") || lower.startsWith("ne ") || lower.startsWith("nasıl ") ||
+      lower.startsWith("nerede") || lower.startsWith("kaç ") || lower.startsWith("hangi ")
+    val invitation = Regex("(?i)\\b(girelim|buluşalım|gel|gelsene|oynayalım|oyun girelim|çıkalım|yapalım)\\b").containsMatchIn(lower)
+    val request = Regex("(?i)\\b(arar mısın|yazar mısın|gönderir misin|bakar mısın|yardım eder misin|atabilir misin)\\b").containsMatchIn(lower)
+    val greeting = Regex("(?i)^(selam|merhaba|günaydın|iyi akşamlar|iyi geceler)\\b").containsMatchIn(lower)
+    val reel = lower.contains("reel") || lower.contains("video gönderdi") || lower.contains("video sent")
+
+    if (reel) return "$sender sana $app üzerinden bir video veya Reels göndermiş."
+    if (question) {
+      val normalized = clean.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale("tr", "TR")) else it.toString() }
+      return "$sender sana şunu soruyor: $normalized?"
     }
-    if (text.isBlank()) return "$sender uygulamasından yeni bir $app bildirimi var."
-    return "$sender, $app üzerinden bildirim gönderdi. $text"
+    if (invitation) return "$sender seninle bir şeyler yapmak istiyor: $clean."
+    if (request) return "$sender senden bir ricada bulunuyor: $clean."
+    if (greeting) return "$sender sana selam gönderiyor."
+    if (lower.startsWith("❤️") || lower.contains("seni seviyorum")) return "$sender sana sevgi dolu bir mesaj göndermiş."
+    return "$sender sana $app üzerinden bir mesaj göndermiş. Mesajın konusu: $clean."
   }
 
   override fun onDestroy() {
