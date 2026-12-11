@@ -21,7 +21,7 @@ function withUltronVoice(config) {
       if (!app.service.some((item) => item.$['android:name'] === '.UltronWakeWordService')) {
         app.service.push({
           $: {
-            'android:name': '.UltronWakeWordService',
+            'android:name': 'com.tarik.ultron.voice.UltronWakeWordService',
             'android:exported': 'false',
             'android:foregroundServiceType': 'microphone',
             'android:stopWithTask': 'false',
