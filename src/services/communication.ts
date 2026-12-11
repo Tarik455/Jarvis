@@ -1,4 +1,4 @@
-import * as Contacts from 'expo-contacts/legacy';
+import * as Contacts from 'expo-contacts';
 import * as Clipboard from 'expo-clipboard';
 import { Alert, Linking } from 'react-native';
 
