@@ -34,6 +34,8 @@ object UltronSpeechRuntime {
   private val queue = ArrayDeque<Job>()
   @Volatile private var engine: TextToSpeech? = null
   @Volatile private var track: AudioTrack? = null
+  @Volatile var isSpeaking: Boolean = false
+    private set
   private var initializing = false
   private var cacheDirectory: File? = null
   private var current: Job? = null
@@ -120,6 +122,7 @@ object UltronSpeechRuntime {
       return
     }
     current = job
+    isSpeaking = true
     val file = File.createTempFile("ultron-voice-", ".wav", cacheDirectory)
     currentFile = file
     val synthId = "ultron-synth-" + UUID.randomUUID().toString()
@@ -264,6 +267,7 @@ object UltronSpeechRuntime {
     fallbackPlayback = false
     val finished = current
     current = null
+    isSpeaking = false
     try { finished?.onComplete?.invoke() } catch (_: Exception) {}
     pump()
   }
@@ -279,6 +283,7 @@ object UltronSpeechRuntime {
       currentFile = null
       val active = current
       current = null
+      isSpeaking = false
       activeId = null
       fallbackPlayback = false
       while (queue.isNotEmpty()) {
