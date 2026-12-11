@@ -78,10 +78,18 @@ class UltronWakeWordService : Service() {
 
   private fun speakWakeReply() {
     speaking = true
-    UltronSpeechRuntime.speak(applicationContext, "N'oldu?") {
-      resetRecognizerRequested = true
-      speaking = false
-    }
+    UltronSpeechRuntime.speak(
+      applicationContext,
+      "N'oldu?",
+      onComplete = {
+        resetRecognizerRequested = true
+        speaking = false
+      },
+      onError = {
+        resetRecognizerRequested = true
+        speaking = false
+      }
+    )
   }
 
   private fun startRecognition() {
