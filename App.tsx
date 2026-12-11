@@ -54,6 +54,8 @@ function AppShell() {
   const [speaking, setSpeaking] = useState(false);
   const voicePulse = useRef(new Animated.Value(1)).current;
   const [voice, setVoice] = useState(true);
+  const [voiceIdentifier, setVoiceIdentifier] = useState<string | undefined>(undefined);
+  const [voiceLabel, setVoiceLabel] = useState('Türkçe ses aranıyor…');
   const [visual, setVisual] = useState<'FACE' | 'CORE' | 'HOLOGRAM'>('HOLOGRAM');
   const [introEnabled, setIntroEnabled] = useState(true);
   const [introVisible, setIntroVisible] = useState(false);
@@ -93,6 +95,7 @@ function AppShell() {
     readSettings().then(saved => {
       setOnline(saved.onlineResearch);
       setVoice(saved.voiceEnabled);
+      setVoiceIdentifier(saved.voiceIdentifier);
       setVisual(saved.visualMode);
       setIntroEnabled(saved.introEnabled);
     }).catch(() => {}).finally(() => setSettingsReady(true));
@@ -103,8 +106,24 @@ function AppShell() {
   }, []);
 
   useEffect(() => {
-    if (settingsReady) writeSettings({ onlineResearch: online, voiceEnabled: voice, visualMode: visual, introEnabled }).catch(() => {});
-  }, [online, voice, visual, introEnabled, settingsReady]);
+    if (settingsReady) writeSettings({ onlineResearch: online, voiceEnabled: voice, visualMode: visual, introEnabled, voiceIdentifier }).catch(() => {});
+  }, [online, voice, visual, introEnabled, voiceIdentifier, settingsReady]);
+
+  useEffect(() => {
+    let active = true;
+    Speech.getAvailableVoicesAsync().then(voices => {
+      if (!active) return;
+      const turkish = voices.filter(v => v.language?.toLowerCase().startsWith('tr'));
+      const local = turkish.filter(v => !v.networkConnectionRequired);
+      const pool = local.length ? local : turkish;
+      const chosen = pool.find(v => /male|erkek/i.test(v.name + ' ' + v.identifier)) ?? pool[0];
+      if (chosen) {
+        setVoiceIdentifier(current => current || chosen.identifier);
+        setVoiceLabel(chosen.name + (chosen.networkConnectionRequired ? ' · çevrimiçi' : ' · cihazda'));
+      } else setVoiceLabel('Türkçe ses paketi bulunamadı');
+    }).catch(() => { if (active) setVoiceLabel('Android varsayılan sesi kullanılacak'); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     NavigationBar.setBehaviorAsync('overlay-swipe').catch(() => {});
@@ -133,7 +152,7 @@ function AppShell() {
   const speak = (text: string) => {
     if (!voice) return;
     setSpeaking(true);
-    Speech.speak(text, { language: 'tr-TR', rate: 0.92, pitch: 0.82, onDone: () => setSpeaking(false), onStopped: () => setSpeaking(false), onError: () => setSpeaking(false) });
+    Speech.speak(text, { language: 'tr-TR', ...(voiceIdentifier ? { voice: voiceIdentifier } : {}), rate: 0.86, pitch: 0.72, onDone: () => setSpeaking(false), onStopped: () => setSpeaking(false), onError: () => setSpeaking(false) });
   };
 
   useEffect(() => {
@@ -411,7 +430,9 @@ function AppShell() {
           <Text style={s.groupTitle}>ANA EKRAN GÖRÜNÜMÜ</Text>
           <View style={s.settingChoices}>{([['HOLOGRAM','Boydan hologram'],['FACE','Robotik yüz'],['CORE','Enerji çekirdeği']] as const).map(([mode,label])=><Pressable key={mode} onPress={()=>setVisual(mode)} style={[s.settingChoice,visual===mode&&s.settingChoiceActive]}><Text style={[s.settingChoiceText,visual===mode&&s.settingChoiceTextActive]}>{label}</Text></Pressable>)}</View>
           <Action title="AÇILIŞ ANİMASYONU" sub={introEnabled?'Yaklaşık 2 saniyelik mekanik açılış açık':'Açılış animasyonu kapalı'} onPress={()=>setIntroEnabled(v=>!v)}/>
-          <Action title="TÜRKÇE SESLENDİRME" sub={voice?'Ses açık':'Ses kapalı'} onPress={()=>setVoice(v=>!v)}/>
+          <View style={s.modeNote}><Text style={s.actionTitle}>ULTRON SES PROFİLİ</Text><Text style={s.noteText2}>{voiceLabel}</Text><Text style={s.noteText}>Türkçe sesler arasından mümkünse cihazda çalışan ve erkek olarak etiketlenmiş ses seçilir. Daha tok bir ton için konuşma perdesi düşürülür. Sesin gerçek karakteri Android motoruna bağlıdır.</Text></View>
+          <Action title="ULTRON SESLENDİRME" sub={voice?'Ses açık · tok profil':'Ses kapalı'} onPress={()=>setVoice(v=>!v)}/>
+          <Pressable style={s.primary} onPress={()=>speak('Sistemler çevrimiçi. Komutunu bekliyorum.')}><Text style={s.primaryText}>ULTRON SESİNİ DİNLE</Text></Pressable>
           <Action title="İNTERNET ARAŞTIRMASI" sub={online?'Açık':'Kapalı'} onPress={()=>setOnline(v=>!v)}/>
           <Text style={s.groupTitle}>YEREL YAPAY ZEKÂ · CİHAZ ÜZERİNDE</Text>
           <View style={s.modeNote}>
