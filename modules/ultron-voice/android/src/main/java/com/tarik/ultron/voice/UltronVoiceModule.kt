@@ -97,7 +97,14 @@ class UltronVoiceModule : Module() {
       if (context == null) {
         promise.reject("E_CONTEXT", "Android context kullanılamıyor.", null)
       } else {
-        UltronSpeechRuntime.speak(context, text) { promise.resolve(true) }
+        UltronSpeechRuntime.speak(
+          context,
+          text,
+          onComplete = { promise.resolve(true) },
+          onError = { error ->
+            promise.reject("E_ULTRON_TTS", error.message ?: "ULTRON Türkçe ses üretilemedi.", error)
+          }
+        )
       }
     }
 
