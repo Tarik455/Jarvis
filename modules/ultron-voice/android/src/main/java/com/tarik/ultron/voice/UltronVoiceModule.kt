@@ -243,5 +243,12 @@ class UltronVoiceModule : Module() {
       context.stopService(Intent(context, UltronWakeWordService::class.java))
       true
     }
+
+    AsyncFunction("consumeWakeChatRequest") {
+      val activity = appContext.currentActivity ?: return@AsyncFunction false
+      val shouldOpenChat = activity.intent?.getBooleanExtra("ultron_open_chat", false) == true
+      if (shouldOpenChat) activity.intent.removeExtra("ultron_open_chat")
+      shouldOpenChat
+    }
   }
 }
