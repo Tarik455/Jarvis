@@ -4,292 +4,247 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
-import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
+import android.os.SystemClock
+import org.json.JSONObject
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.util.ArrayDeque
-import java.util.Locale
-import java.util.UUID
+import java.io.FileOutputStream
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.tanh
 
-/**
- * Process-wide local speech pipeline shared by chat, notifications and wake replies.
- *
- * The synthesis backend is deliberately isolated from PCM playback and DSP. This
- * keeps the metallic processing and output path reusable when the approved Pocket
- * TTS Turkish model is connected as a native backend later.
- */
+/** One process-wide offline Pocket TTS engine shared by chat, notifications and wake replies. */
 object UltronSpeechRuntime {
-  private data class Job(val text: String, val onComplete: () -> Unit)
-  private data class WavData(val sampleRate: Int, val channels: Int, val pcm: ByteArray)
+  private const val ASSET_PACK = "ultron-pockettts-tr-fp32.zip"
+  private const val PACK_DIR = "ultron-pockettts-tr-fp32"
+  private const val SAMPLE_RATE = 24_000
+  private const val MAX_ARCHIVE_ENTRIES = 32
+  private const val MAX_EXTRACTED_BYTES = 1_500_000_000L
 
-  private val main = Handler(Looper.getMainLooper())
-  private val queue = ArrayDeque<Job>()
-  @Volatile private var engine: TextToSpeech? = null
-  @Volatile private var track: AudioTrack? = null
   @Volatile var isSpeaking: Boolean = false
     private set
-  private var initializing = false
-  private var cacheDirectory: File? = null
-  private var current: Job? = null
-  private var currentFile: File? = null
-  private var activeId: String? = null
-  private var fallbackPlayback = false
+  @Volatile private var engine: NativePocketTts? = null
+  @Volatile private var voicePath: String? = null
+  @Volatile private var currentTrack: AudioTrack? = null
 
-  fun speak(context: Context, text: String, onComplete: () -> Unit = {}) {
+  private val executor = Executors.newSingleThreadExecutor { runnable ->
+    Thread(runnable, "UltronPocketTTS").apply { isDaemon = true }
+  }
+  private val pendingJobs = AtomicInteger(0)
+  private val stopGeneration = AtomicInteger(0)
+
+  fun speak(
+    context: Context,
+    text: String,
+    onComplete: () -> Unit = {},
+    onError: (Throwable) -> Unit = {}
+  ) {
     val cleaned = text.trim()
     if (cleaned.isEmpty()) {
       onComplete()
       return
     }
-    main.post {
-      cacheDirectory = File(context.cacheDir, "ultron-tts").apply { mkdirs() }
-      queue.addLast(Job(cleaned, onComplete))
-      ensureEngine(context.applicationContext)
+    val ticket = stopGeneration.get()
+    pendingJobs.incrementAndGet()
+    isSpeaking = true
+    executor.execute {
+      var audio: AudioTrack? = null
+      try {
+        check(ticket == stopGeneration.get()) { "Konuşma durduruldu." }
+        val model = ensureEngine(context.applicationContext)
+        check(ticket == stopGeneration.get()) { "Konuşma durduruldu." }
+        val output = createAudioTrack()
+        audio = output
+        currentTrack = output
+        output.play()
+        val processor = UltronMetallicProcessor(SAMPLE_RATE)
+        val writtenFrames = AtomicLong(0L)
+        val normalized = TurkishTextNormalizer.normalize(cleaned)
+        val success = model.synthesize(normalized, requireNotNull(voicePath), object : NativePocketTts.AudioSink {
+          override fun onAudio(samples: FloatArray): Boolean {
+            if (ticket != stopGeneration.get()) return false
+            if (samples.isEmpty()) return true
+            val shaped = processor.process(samples)
+            var offset = 0
+            while (offset < shaped.size) {
+              if (ticket != stopGeneration.get()) return false
+              val count = output.write(shaped, offset, shaped.size - offset, AudioTrack.WRITE_BLOCKING)
+              if (count <= 0) return false
+              offset += count
+            }
+            writtenFrames.addAndGet(shaped.size.toLong())
+            return true
+          }
+        })
+        check(success && ticket == stopGeneration.get()) { "Pocket TTS ses üretimi tamamlanamadı." }
+        val total = writtenFrames.get()
+        while (ticket == stopGeneration.get() && output.playbackHeadPosition.toLong() < total) {
+          SystemClock.sleep(8L)
+        }
+        check(ticket == stopGeneration.get()) { "Konuşma durduruldu." }
+        onComplete()
+      } catch (error: Throwable) {
+        if (ticket == stopGeneration.get()) onError(error)
+      } finally {
+        try { audio?.pause() } catch (_: Exception) {}
+        try { audio?.flush() } catch (_: Exception) {}
+        try { audio?.release() } catch (_: Exception) {}
+        if (currentTrack === audio) currentTrack = null
+        if (pendingJobs.decrementAndGet() <= 0) isSpeaking = false
+      }
     }
   }
 
-  private fun ensureEngine(context: Context) {
-    if (engine != null) {
-      pump()
-      return
-    }
-    if (initializing) return
-    initializing = true
-    engine = TextToSpeech(context) { status ->
-      initializing = false
-      val active = engine
-      if (status != TextToSpeech.SUCCESS || active == null) {
-        try { active?.shutdown() } catch (_: Exception) {}
-        engine = null
-        val failed = queue.toList()
-        queue.clear()
-        failed.forEach { try { it.onComplete.invoke() } catch (_: Exception) {} }
-      } else {
-      val locale = Locale("tr", "TR")
-      val voices = active.voices.orEmpty()
-      val localTurkish = voices.filter { it.locale.language == "tr" && !it.isNetworkConnectionRequired }
-      val selected = localTurkish.firstOrNull { it.name.contains("male", true) || it.name.contains("erkek", true) }
-        ?: localTurkish.firstOrNull()
-      try {
-        active.language = locale
-        if (selected != null) active.voice = selected
-        active.setSpeechRate(0.88f)
-        active.setPitch(0.78f)
-      } catch (_: Exception) { }
-      active.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-        override fun onStart(utteranceId: String?) {}
+  private fun createAudioTrack(): AudioTrack {
+    val channel = AudioFormat.CHANNEL_OUT_MONO
+    val encoding = AudioFormat.ENCODING_PCM_FLOAT
+    val minimum = AudioTrack.getMinBufferSize(SAMPLE_RATE, channel, encoding)
+    check(minimum > 0) { "Android ses çıkışı başlatılamadı." }
+    val format = AudioFormat.Builder()
+      .setSampleRate(SAMPLE_RATE)
+      .setEncoding(encoding)
+      .setChannelMask(channel)
+      .build()
+    val attributes = AudioAttributes.Builder()
+      .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+      .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+      .build()
+    return AudioTrack.Builder()
+      .setAudioAttributes(attributes)
+      .setAudioFormat(format)
+      .setBufferSizeInBytes(maxOf(minimum, SAMPLE_RATE * 4 / 2))
+      .setTransferMode(AudioTrack.MODE_STREAM)
+      .build()
+  }
 
-        override fun onDone(utteranceId: String?) {
-          main.post {
-            if (utteranceId != activeId) return@post
-            if (fallbackPlayback) {
-              finishCurrent()
+  private fun ensureEngine(context: Context): NativePocketTts {
+    engine?.let { return it }
+    synchronized(this) {
+      engine?.let { return it }
+      val root = File(context.filesDir, PACK_DIR)
+      if (!isValidPack(root)) {
+        if (root.exists()) root.deleteRecursively()
+        extractBundledPack(context, root)
+      }
+      val manifest = JSONObject(File(root, "manifest.json").readText(Charsets.UTF_8))
+      val voices = manifest.optJSONArray("voices")
+        ?: throw IllegalStateException("Türkçe ses paketi içinde ses listesi bulunamadı.")
+      val selected = (0 until voices.length())
+        .map { voices.getJSONObject(it) }
+        .firstOrNull { it.optString("id") == "male_1" }
+        ?: throw IllegalStateException("Türkçe male_1 ses dosyası pakette bulunamadı.")
+      val selectedVoice = File(File(root, "voices"), selected.getString("file"))
+      check(selectedVoice.isFile && selectedVoice.length() > 0L) { "male_1 ses dosyası eksik." }
+      val models = File(root, "models")
+      val loaded = NativePocketTts(
+        models.absolutePath,
+        File(root, "voices").absolutePath,
+        manifest.optString("precision", "fp32"),
+        manifest.optDouble("temperature", 0.3).toFloat(),
+        manifest.optInt("lsdSteps", 1),
+        manifest.optInt("threads", 4),
+        150,
+        50
+      )
+      voicePath = selectedVoice.absolutePath
+      engine = loaded
+      return loaded
+    }
+  }
+
+  private fun isValidPack(root: File): Boolean {
+    val required = listOf(
+      "manifest.json",
+      "models/mimi_encoder.onnx",
+      "models/text_conditioner.onnx",
+      "models/tokenizer.model",
+      "models/flow_lm_main.onnx",
+      "models/flow_lm_flow.onnx",
+      "models/mimi_decoder.onnx",
+      "voices/male_1.wav"
+    )
+    return required.all { path ->
+      val file = File(root, path)
+      file.isFile && file.length() > 0L
+    }
+  }
+
+  private fun extractBundledPack(context: Context, destination: File) {
+    val staging = File(context.filesDir, "$PACK_DIR.importing")
+    staging.deleteRecursively()
+    check(staging.mkdirs()) { "Türkçe ses modeli için klasör oluşturulamadı." }
+    try {
+      context.assets.open(ASSET_PACK).buffered().use { input ->
+        java.util.zip.ZipInputStream(input).use { zip ->
+          var entries = 0
+          var totalBytes = 0L
+          while (true) {
+            val entry = zip.nextEntry ?: break
+            entries++
+            require(entries <= MAX_ARCHIVE_ENTRIES) { "Türkçe ses paketi beklenenden fazla dosya içeriyor." }
+            val target = File(staging, entry.name)
+            val rootPath = staging.canonicalPath + File.separator
+            require(target.canonicalPath.startsWith(rootPath)) { "Ses paketi geçersiz dosya yolu içeriyor." }
+            if (entry.isDirectory) {
+              target.mkdirs()
             } else {
-              val file = currentFile
-              val job = current
-              if (file == null || job == null || !file.isFile) {
-                finishCurrent()
-              } else {
-                playGeneratedFile(file, job)
+              target.parentFile?.mkdirs()
+              FileOutputStream(target).use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                  val count = zip.read(buffer)
+                  if (count < 0) break
+                  totalBytes += count
+                  require(totalBytes <= MAX_EXTRACTED_BYTES) { "Türkçe ses paketi boyut sınırını aşıyor." }
+                  output.write(buffer, 0, count)
+                }
               }
             }
+            zip.closeEntry()
           }
         }
-
-        @Deprecated("Deprecated in Java")
-        override fun onError(utteranceId: String?) {
-          main.post { if (utteranceId == activeId) finishCurrent() }
-        }
-      })
-      pump()
       }
+      check(isValidPack(staging)) { "ULTRON Türkçe ses paketi eksik veya bozuk." }
+      if (destination.exists()) destination.deleteRecursively()
+      check(staging.renameTo(destination)) { "Türkçe ses paketi uygulamaya yerleştirilemedi." }
+    } catch (error: Throwable) {
+      staging.deleteRecursively()
+      throw IllegalStateException(
+        "ULTRON Türkçe ses paketi APK içinde bulunamadı veya açılamadı. Model paketi oluşturulmadan bu sürüm çalışmaz.",
+        error
+      )
     }
-  }
-
-  private fun pump() {
-    if (current != null) return
-    val job = queue.pollFirst() ?: return
-    val active = engine ?: run {
-      queue.addFirst(job)
-      return
-    }
-    current = job
-    isSpeaking = true
-    val file = File.createTempFile("ultron-voice-", ".wav", cacheDirectory)
-    currentFile = file
-    val synthId = "ultron-synth-" + UUID.randomUUID().toString()
-    activeId = synthId
-    fallbackPlayback = false
-    val result = try {
-      active.synthesizeToFile(job.text, Bundle(), file, synthId)
-    } catch (_: Exception) {
-      TextToSpeech.ERROR
-    }
-    if (result != TextToSpeech.SUCCESS) {
-      fallbackPlayback = true
-      val fallbackId = "ultron-fallback-" + UUID.randomUUID().toString()
-      activeId = fallbackId
-      val fallbackResult = active.speak(job.text, TextToSpeech.QUEUE_FLUSH, null, fallbackId)
-      if (fallbackResult != TextToSpeech.SUCCESS) finishCurrent()
-    }
-  }
-
-  private fun playGeneratedFile(file: File, job: Job) {
-    val wav = try { readPcmWav(file) } catch (_: Exception) { null }
-    if (wav == null) {
-      val active = engine
-      fallbackPlayback = true
-      val fallbackId = "ultron-fallback-" + UUID.randomUUID().toString()
-      activeId = fallbackId
-      val fallbackResult = active?.speak(job.text, TextToSpeech.QUEUE_FLUSH, null, fallbackId)
-      if (fallbackResult != TextToSpeech.SUCCESS) finishCurrent()
-      return
-    }
-    val expectedId = activeId
-    Thread({
-      try {
-        val processed = applyUltronTone(wav.pcm, wav.sampleRate, wav.channels)
-        val channelMask = if (wav.channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
-        val format = AudioFormat.Builder()
-          .setSampleRate(wav.sampleRate)
-          .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-          .setChannelMask(channelMask)
-          .build()
-        val attributes = AudioAttributes.Builder()
-          .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
-          .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-          .build()
-        val minimum = AudioTrack.getMinBufferSize(wav.sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT)
-        val audioTrack = AudioTrack.Builder()
-          .setAudioAttributes(attributes)
-          .setAudioFormat(format)
-          .setBufferSizeInBytes(maxOf(minimum, 4096))
-          .setTransferMode(AudioTrack.MODE_STREAM)
-          .build()
-        track = audioTrack
-        audioTrack.play()
-        var offset = 0
-        while (offset < processed.size) {
-          val written = audioTrack.write(processed, offset, processed.size - offset)
-          if (written <= 0) break
-          offset += written
-        }
-        try { audioTrack.stop() } catch (_: Exception) {}
-        audioTrack.release()
-      } catch (_: Exception) {
-        // A device-specific audio output failure should not crash the assistant.
-      } finally {
-        main.post {
-          if (current === job && activeId == expectedId) finishCurrent()
-        }
-      }
-    }, "UltronSpeechPlayback").start()
-  }
-
-  private fun readPcmWav(file: File): WavData? {
-    val bytes = file.readBytes()
-    if (bytes.size < 44 || String(bytes, 0, 4, Charsets.US_ASCII) != "RIFF" ||
-      String(bytes, 8, 4, Charsets.US_ASCII) != "WAVE") return null
-    var offset = 12
-    var sampleRate = 0
-    var channels = 0
-    var bits = 0
-    var encoding = 0
-    var pcm: ByteArray? = null
-    while (offset + 8 <= bytes.size) {
-      val chunkName = String(bytes, offset, 4, Charsets.US_ASCII)
-      val chunkSize = ByteBuffer.wrap(bytes, offset + 4, 4).order(ByteOrder.LITTLE_ENDIAN).int
-      val dataStart = offset + 8
-      if (chunkSize < 0 || dataStart + chunkSize > bytes.size) return null
-      when (chunkName) {
-        "fmt " -> if (chunkSize >= 16) {
-          val fmt = ByteBuffer.wrap(bytes, dataStart, chunkSize).order(ByteOrder.LITTLE_ENDIAN)
-          encoding = fmt.short.toInt() and 0xffff
-          channels = fmt.short.toInt() and 0xffff
-          sampleRate = fmt.int
-          fmt.int
-          fmt.short
-          bits = fmt.short.toInt() and 0xffff
-        }
-        "data" -> pcm = bytes.copyOfRange(dataStart, dataStart + chunkSize)
-      }
-      offset = dataStart + chunkSize + (chunkSize and 1)
-    }
-    if (encoding != 1 || bits != 16 || channels !in 1..2 || sampleRate !in 8000..96000 || pcm == null) return null
-    return WavData(sampleRate, channels, pcm)
-  }
-
-  /**
-   * Gentle low-frequency body, restrained metallic upper harmonics and soft
-   * saturation. The processing is intentionally subtle to preserve consonants.
-   */
-  private fun applyUltronTone(input: ByteArray, sampleRate: Int, channels: Int): ByteArray {
-    val output = ByteArray(input.size)
-    val lowState = FloatArray(channels)
-    val previousInput = FloatArray(channels)
-    val previousEdge = FloatArray(channels)
-    val lowAlpha = (1.0 - exp(-2.0 * PI * 165.0 / sampleRate)).toFloat()
-    var index = 0
-    while (index + 1 < input.size) {
-      val channel = (index / 2) % channels
-      val sample = (((input[index + 1].toInt() shl 8) or (input[index].toInt() and 0xff)).toShort().toInt() / 32768.0f)
-      lowState[channel] += lowAlpha * (sample - lowState[channel])
-      val edge = sample - lowState[channel]
-      val metallic = (edge - previousInput[channel]) + 0.62f * previousEdge[channel]
-      previousInput[channel] = edge
-      previousEdge[channel] = metallic
-      val shaped = sample * 0.91f + lowState[channel] * 0.13f + metallic * 0.055f
-      val compressed = (tanh(shaped * 1.12f) / tanh(1.12f)).coerceIn(-1.0f, 1.0f)
-      val pcm = (compressed * 32767.0f).toInt().coerceIn(-32768, 32767)
-      output[index] = (pcm and 0xff).toByte()
-      output[index + 1] = ((pcm shr 8) and 0xff).toByte()
-      index += 2
-    }
-    return output
-  }
-
-  private fun finishCurrent() {
-    try { track?.pause() } catch (_: Exception) {}
-    try { track?.flush() } catch (_: Exception) {}
-    try { track?.release() } catch (_: Exception) {}
-    track = null
-    currentFile?.delete()
-    currentFile = null
-    activeId = null
-    fallbackPlayback = false
-    val finished = current
-    current = null
-    isSpeaking = false
-    try { finished?.onComplete?.invoke() } catch (_: Exception) {}
-    pump()
   }
 
   fun stop() {
-    main.post {
-      try { engine?.stop() } catch (_: Exception) {}
-      try { track?.pause() } catch (_: Exception) {}
-      try { track?.flush() } catch (_: Exception) {}
-      try { track?.release() } catch (_: Exception) {}
-      track = null
-      currentFile?.delete()
-      currentFile = null
-      val active = current
-      current = null
-      isSpeaking = false
-      activeId = null
-      fallbackPlayback = false
-      while (queue.isNotEmpty()) {
-        try { queue.removeFirst().onComplete.invoke() } catch (_: Exception) {}
+    stopGeneration.incrementAndGet()
+    try { engine?.stop() } catch (_: Exception) {}
+    try { currentTrack?.pause() } catch (_: Exception) {}
+    try { currentTrack?.flush() } catch (_: Exception) {}
+  }
+
+  private class UltronMetallicProcessor(sampleRate: Int) {
+    private var lowState = 0f
+    private var previousInput = 0f
+    private var previousResonance = 0f
+    private val lowAlpha = (1.0 - exp(-2.0 * PI * 165.0 / sampleRate)).toFloat()
+    private val normalizer = tanh(1.12f)
+
+    fun process(input: FloatArray): FloatArray {
+      val output = FloatArray(input.size)
+      for (index in input.indices) {
+        val sample = input[index].coerceIn(-1f, 1f)
+        lowState += lowAlpha * (sample - lowState)
+        val edge = sample - lowState
+        val resonance = (edge - previousInput) + 0.62f * previousResonance
+        previousInput = edge
+        previousResonance = resonance
+        val shaped = sample * 0.91f + lowState * 0.13f + resonance * 0.055f
+        output[index] = (tanh(shaped * 1.12f) / normalizer).coerceIn(-1f, 1f)
       }
-      try { active?.onComplete?.invoke() } catch (_: Exception) {}
+      return output
     }
   }
 }
