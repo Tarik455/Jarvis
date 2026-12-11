@@ -94,7 +94,7 @@ function AppShell() {
   const [localModelReady, setLocalModelReady] = useState(false);
   const [modelBusy, setModelBusy] = useState(false);
   const [modelProgress, setModelProgress] = useState(0);
-  const [modelStatus, setModelStatus] = useState('Model henüz indirilmedi.');
+  const [modelStatus, setModelStatus] = useState('Gemma 4 E4B henüz indirilmedi.');
   const [voskInstalled, setVoskInstalled] = useState(false);
   const [voskBusy, setVoskBusy] = useState(false);
   const [wakeListening, setWakeListening] = useState(false);
@@ -382,7 +382,7 @@ function AppShell() {
     setModelBusy(true); setModelProgress(0); setModelStatus('Model indiriliyor…');
     try {
       await downloadModel(setModelProgress);
-      setModelInstalled(true); setModelStatus('Model indirildi. Şimdi cihazda yükleyebilirsin.');
+      setModelInstalled(true); setModelStatus('Gemma indirildi. Şimdi cihazda yükleyebilirsin.');
       Alert.alert('İndirme tamamlandı', 'Gemma 4 E4B modeli cihaza kaydedildi. Şimdi “Modeli belleğe yükle” seçeneğine dokun.');
     } catch (error) {
       setModelStatus(error instanceof Error ? error.message : 'Model indirilemedi.');
