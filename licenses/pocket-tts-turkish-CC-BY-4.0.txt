@@ -1,0 +1,11 @@
+ULTRON Turkish Pocket TTS model pack
+
+The Turkish Pocket TTS model weights, tokenizer and bundled synthetic male_1 reference voice are sourced from:
+https://huggingface.co/wite-tech/pocket-tts-turkish
+
+The model and voice assets are published under Creative Commons Attribution 4.0 International (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+Attribution: Khaled Moawad, Ammar Rashed and Ekrem Çetinkaya, “Pocket TTS Turkish” (2026), based on Kyutai Pocket TTS.
+
+The ONNX files are converted derivatives of the model. The PocketTTS.cpp runtime source and other software dependencies retain their own licenses; see vendor/pockettts/LICENSE and the corresponding upstream notices.
