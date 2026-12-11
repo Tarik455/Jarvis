@@ -13,11 +13,15 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
 import java.io.File
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 class UltronWakeWordService : Service() {
@@ -28,19 +32,43 @@ class UltronWakeWordService : Service() {
     private const val CHANNEL_ID = "ultron-wakeword"
     private const val NOTIFICATION_ID = 7310
     private const val SAMPLE_RATE = 16000
+    private const val SESSION_TIMEOUT_MS = 25000L
   }
 
   @Volatile private var running = false
+  @Volatile private var pausedByApp = false
+  @Volatile private var speaking = false
+  @Volatile private var resetRecognizerRequested = false
   private var audioRecord: AudioRecord? = null
   private var worker: Thread? = null
   private var voskModel: Model? = null
   private var recognizer: Recognizer? = null
+  private var tts: TextToSpeech? = null
 
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onCreate() {
     super.onCreate()
     createChannel()
+    tts = TextToSpeech(applicationContext) { status ->
+      if (status == TextToSpeech.SUCCESS) {
+        tts?.language = Locale("tr", "TR")
+        tts?.setSpeechRate(0.88f)
+        tts?.setPitch(0.72f)
+        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+          override fun onStart(utteranceId: String?) { speaking = true }
+          override fun onDone(utteranceId: String?) {
+            resetRecognizerRequested = true
+            speaking = false
+          }
+          @Deprecated("Deprecated in Java")
+          override fun onError(utteranceId: String?) {
+            resetRecognizerRequested = true
+            speaking = false
+          }
+        })
+      }
+    }
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -49,7 +77,7 @@ class UltronWakeWordService : Service() {
       return START_NOT_STICKY
     }
     if (running) return START_STICKY
-    val notification = buildNotification("“Ultron” uyandırma kelimesi bekleniyor.")
+    val notification = buildNotification("“Hey, ULTRON” uyandırma kelimesi bekleniyor.")
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
     } else {
@@ -57,6 +85,17 @@ class UltronWakeWordService : Service() {
     }
     startRecognition()
     return START_STICKY
+  }
+
+  fun setPausedByApp(paused: Boolean) {
+    pausedByApp = paused
+    if (!paused) resetRecognizerRequested = true
+  }
+
+  private fun speakWakeReply() {
+    val engine = tts ?: return
+    speaking = true
+    engine.speak("N'oldu?", TextToSpeech.QUEUE_FLUSH, null, "ultron-wake-reply")
   }
 
   private fun startRecognition() {
@@ -72,47 +111,54 @@ class UltronWakeWordService : Service() {
         if (recorder.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("Mikrofon başlatılamadı.")
         audioRecord = recorder
         recorder.startRecording()
-        broadcast(ACTION_STATUS, "Dinleme açık. “Ultron” dediğinde komutunu tanıyacağım.")
+        broadcast(ACTION_STATUS, "Dinleme açık. “Hey, ULTRON” diyebilirsin.")
         val buffer = ByteArray(bufferSize)
         var awakened = false
-        var commandStartedAt = 0L
+        var sessionStartedAt = 0L
         while (running && !Thread.currentThread().isInterrupted) {
           val count = recorder.read(buffer, 0, buffer.size)
           if (count <= 0) continue
           val current = recognizer ?: break
+          if (speaking || pausedByApp) {
+            resetRecognizerRequested = true
+            continue
+          }
+          if (resetRecognizerRequested) {
+            current.reset()
+            resetRecognizerRequested = false
+          }
           val finalized = current.acceptWaveForm(buffer, count)
           if (!awakened) {
-            val partial = JSONObject(current.partialResult).optString("partial", "").lowercase()
-            if (Regex("(^|\\s)ultron($|\\s|[.!?,])").containsMatchIn(partial)) {
+            val partial = JSONObject(current.partialResult).optString("partial", "").lowercase(Locale("tr", "TR"))
+            if (Regex("(^|\\s)(hey\\s+)?ultron($|\\s|[.!?,])").containsMatchIn(partial)) {
               awakened = true
-              commandStartedAt = System.currentTimeMillis()
+              sessionStartedAt = System.currentTimeMillis()
               current.reset()
-              broadcast(ACTION_WAKE, "Ultron")
-              updateNotification("Uyandı. Şimdi komutunu söyle.")
-              broadcast(ACTION_STATUS, "Uyandırma kelimesi algılandı; komut bekleniyor.")
+              broadcast(ACTION_WAKE, "Hey, Ultron")
+              updateNotification("ULTRON uyandı. Konuşabilirsin.")
+              broadcast(ACTION_STATUS, "Uyandı; sesli yanıt veriyor ve komutunu bekliyor.")
+              speakWakeReply()
             }
           } else {
             if (finalized) {
               val spoken = JSONObject(current.result).optString("text", "").trim()
               if (spoken.isNotEmpty()) {
-                val command = spoken.replace(Regex("(?i)^ultron[,. ]*"), "").trim()
+                val command = spoken.replace(Regex("(?i)^(hey\\s+)?ultron[,. ]*"), "").trim()
                 if (command.isNotEmpty()) {
                   broadcast(ACTION_COMMAND, command)
-                  awakened = false
-                  commandStartedAt = 0L
-                  current.reset()
-                  updateNotification("Komut alındı. “Ultron” uyandırma kelimesi bekleniyor.")
-                  broadcast(ACTION_STATUS, "Komut tanındı. Yeniden uyandırma kelimesi bekleniyor.")
+                  sessionStartedAt = System.currentTimeMillis()
+                  updateNotification("ULTRON konuşma oturumu açık. Devam edebilirsin.")
+                  broadcast(ACTION_STATUS, "Komut alındı; konuşma oturumu açık.")
                 }
               }
               current.reset()
             }
-            if (System.currentTimeMillis() - commandStartedAt > 10000) {
+            if (System.currentTimeMillis() - sessionStartedAt > SESSION_TIMEOUT_MS) {
               awakened = false
-              commandStartedAt = 0L
+              sessionStartedAt = 0L
               current.reset()
-              updateNotification("Komut alınmadı. “Ultron” uyandırma kelimesi bekleniyor.")
-              broadcast(ACTION_STATUS, "Komut alınmadı; uyandırma kelimesi bekleniyor.")
+              updateNotification("“Hey, ULTRON” uyandırma kelimesi bekleniyor.")
+              broadcast(ACTION_STATUS, "Konuşma oturumu sona erdi; uyandırma kelimesi bekleniyor.")
             }
           }
         }
@@ -151,8 +197,6 @@ class UltronWakeWordService : Service() {
   private fun buildNotification(message: String): Notification {
     val stopIntent = Intent(this, UltronWakeWordService::class.java).setAction("STOP")
     val stopPending = PendingIntent.getService(this, 1, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    // Android does not allow a microphone foreground service to force an activity
-    // to the foreground. Tapping this persistent notification opens ULTRON's chat.
     val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
       putExtra("ultron_open_chat", true)
@@ -181,6 +225,9 @@ class UltronWakeWordService : Service() {
     try { audioRecord?.stop() } catch (_: Exception) {}
     audioRecord?.release()
     audioRecord = null
+    tts?.stop()
+    tts?.shutdown()
+    tts = null
     super.onDestroy()
   }
 }
