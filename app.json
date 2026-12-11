@@ -19,7 +19,7 @@
         "android.permission.READ_CONTACTS"
       ],
       "adaptiveIcon": {
-        "foregroundImage": "./assets/ultron-face.png",
+        "foregroundImage": "./assets/ultron-face.svg",
         "backgroundColor": "#000000"
       }
     },
@@ -54,6 +54,6 @@
       ]
     ],
     "newArchEnabled": true,
-    "icon": "./assets/ultron-face.png"
+    "icon": "./assets/ultron-face.svg"
   }
 }
