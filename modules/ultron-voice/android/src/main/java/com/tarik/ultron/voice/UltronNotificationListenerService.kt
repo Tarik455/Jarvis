@@ -3,7 +3,6 @@ package com.tarik.ultron.voice
 import android.app.KeyguardManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import android.speech.tts.TextToSpeech
 import com.tarik.ultron.gemma.UltronGemmaRuntime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,7 +12,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import android.content.Intent
 import android.os.Bundle
-import java.util.Locale
 
 class UltronNotificationListenerService : NotificationListenerService() {
   companion object {
@@ -24,20 +22,11 @@ class UltronNotificationListenerService : NotificationListenerService() {
     private val sensitive = Regex("(?i)(one[- ]?time|verification|verify|code|passcode|password|şifre|doğrulama kodu|tek kullanımlık|otp|banka|bankacılık|güvenlik kodu)")
   }
 
-  private var tts: TextToSpeech? = null
-  private var ttsReady = false
   private var lastSpokenKey = ""
   private val summaryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   override fun onCreate() {
     super.onCreate()
-    tts = TextToSpeech(applicationContext) { status ->
-      ttsReady = status == TextToSpeech.SUCCESS
-      if (ttsReady) {
-        tts?.language = Locale("tr", "TR")
-        applyUltronVoice()
-      }
-    }
   }
 
   override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -94,31 +83,12 @@ class UltronNotificationListenerService : NotificationListenerService() {
             "Yeni bir bildirim aldın. ULTRON şu anda içeriğini özetleyemedi."
           }
           withContext(Dispatchers.Main) {
-            if (ttsReady && (!isDeviceLocked() || isUltronActive())) {
-              applyUltronVoice()
-              tts?.speak(summary, TextToSpeech.QUEUE_ADD, null, key)
+            if (!isDeviceLocked() || isUltronActive()) {
+              UltronSpeechRuntime.speak(applicationContext, summary)
             }
           }
         }
       }
-    }
-  }
-
-  private fun applyUltronVoice() {
-    val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-    val selectedIdentifier = prefs.getString("ultron_tts_voice_identifier", null)?.trim().orEmpty()
-    if (selectedIdentifier.isBlank()) return
-    val voices = tts?.voices ?: return
-    val selectedVoice = voices.firstOrNull { voice ->
-      voice.name == selectedIdentifier ||
-        selectedIdentifier.endsWith(":" + voice.name) ||
-        selectedIdentifier.endsWith(voice.name)
-    }
-    if (selectedVoice != null) {
-      try {
-        tts?.voice = selectedVoice
-        tts?.language = Locale("tr", "TR")
-      } catch (_: Exception) { }
     }
   }
 
@@ -164,9 +134,6 @@ class UltronNotificationListenerService : NotificationListenerService() {
 
   override fun onDestroy() {
     summaryScope.cancel()
-    tts?.stop()
-    tts?.shutdown()
-    tts = null
     super.onDestroy()
   }
 }
