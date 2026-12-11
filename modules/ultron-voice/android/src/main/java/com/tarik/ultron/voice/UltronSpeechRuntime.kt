@@ -80,10 +80,16 @@ object UltronSpeechRuntime {
         })
         check(success && ticket == stopGeneration.get()) { "Pocket TTS ses üretimi tamamlanamadı." }
         val total = writtenFrames.get()
-        while (ticket == stopGeneration.get() && output.playbackHeadPosition.toLong() < total) {
+        val playbackDeadline = SystemClock.elapsedRealtime() + (total * 1000L / SAMPLE_RATE) + 15_000L
+        while (
+          ticket == stopGeneration.get() &&
+          output.playbackHeadPosition.toLong() < total &&
+          SystemClock.elapsedRealtime() < playbackDeadline
+        ) {
           SystemClock.sleep(8L)
         }
         check(ticket == stopGeneration.get()) { "Konuşma durduruldu." }
+        check(output.playbackHeadPosition.toLong() >= total) { "Ses oynatma zaman aşımına uğradı." }
         onComplete()
       } catch (error: Throwable) {
         if (ticket == stopGeneration.get()) onError(error)
@@ -111,12 +117,14 @@ object UltronSpeechRuntime {
       .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
       .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
       .build()
-    return AudioTrack.Builder()
+    val track = AudioTrack.Builder()
       .setAudioAttributes(attributes)
       .setAudioFormat(format)
       .setBufferSizeInBytes(maxOf(minimum, SAMPLE_RATE * 4 / 2))
       .setTransferMode(AudioTrack.MODE_STREAM)
       .build()
+    check(track.state == AudioTrack.STATE_INITIALIZED) { "Android ses çıkışı başlatılamadı." }
+    return track
   }
 
   private fun ensureEngine(context: Context): NativePocketTts {
