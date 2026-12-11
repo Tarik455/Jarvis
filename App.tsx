@@ -574,14 +574,14 @@ function AppShell() {
           <View style={s.modeNote}>
             <Text style={s.actionTitle}>ULTRON BİLDİRİM ASİSTANI</Text>
             <Text style={s.noteText2}>{notificationAccess ? 'Android bildirim erişimi açık' : 'Android bildirim erişimi henüz verilmedi'}</Text>
-            <Text style={s.noteText}>ULTRON yalnızca Instagram DM’lerini, aşağıda seçtiğin WhatsApp sohbetlerini ve gelen arama bildirimlerini seslendirir. Diğer uygulama bildirimleri okunmaz. Bildirim içeriği cihazda anlık işlenir; kalıcı olarak kaydedilmez veya sunucuya gönderilmez. Hassas doğrulama ve güvenlik kodları okunmaz; ekran kilitliyken seslendirme yapılmaz.</Text>
+            <Text style={s.noteText}>ULTRON seçtiğin Instagram DM’lerini, WhatsApp sohbetlerini ve gelen aramaları sana kısa bir dille özetler; mesajları kelimesi kelimesine okumaz. Bildirim içeriği cihazda anlık işlenir; kalıcı olarak kaydedilmez veya sunucuya gönderilmez. Hassas doğrulama ve güvenlik kodları seslendirilmez; ekran kilitliyken özetleme yapılmaz.</Text>
             <Text style={s.noteText2}>Son alınan bildirim: {lastNotificationText}</Text>
           </View>
           <Pressable style={s.primary} onPress={() => UltronVoice.openNotificationAccessSettings().catch(() => Alert.alert('Ayarlar açılamadı', 'Android bildirim erişimi ayarları açılamadı.'))}>
             <Text style={s.primaryText}>{notificationAccess ? 'BİLDİRİM ERİŞİMİNİ YÖNET' : 'BİLDİRİM ERİŞİMİNE İZİN VER'}</Text>
           </Pressable>
           <Text style={s.groupTitle}>WHATSAPP’TA SESLİ OKUNACAK SOHBETLER</Text>
-          <Text style={s.noteText2}>Sohbetler, WhatsApp’tan en az bir bildirim geldikten sonra burada görünür. Seçmediğin sohbetler okunmaz.</Text>
+          <Text style={s.noteText2}>Sohbetler, WhatsApp’tan en az bir bildirim geldikten sonra burada görünür. Seçmediğin sohbetler özetlenmez.</Text>
           {whatsAppChatCandidates.length === 0
             ? <View style={s.modeNote}><Text style={s.noteText2}>Henüz WhatsApp sohbeti algılanmadı. Bir sohbetten bildirim geldiğinde burada listelenecek.</Text></View>
             : whatsAppChatCandidates.map(chat => {
@@ -600,7 +600,7 @@ function AppShell() {
               </Pressable>;
             })}
           <Text style={s.groupTitle}>INSTAGRAM’DA SESLİ OKUNACAK DM’LER</Text>
-          <Text style={s.noteText2}>Instagram DM gönderenleri, bildirimleri geldikçe burada listelenir. Yalnızca seçtiğin kişilerden gelen mesajlar seslendirilir.</Text>
+          <Text style={s.noteText2}>Instagram DM gönderenleri, bildirimleri geldikçe burada listelenir. Yalnızca seçtiğin kişilerden gelen mesajlar özetlenir.</Text>
           {instagramDmCandidates.length === 0
             ? <View style={s.modeNote}><Text style={s.noteText2}>Henüz Instagram DM bildirimi algılanmadı. Bir DM bildirimi geldiğinde gönderen burada listelenecek.</Text></View>
             : instagramDmCandidates.map(chat => {
@@ -618,7 +618,7 @@ function AppShell() {
                 <Text style={[s.noteText2,{marginLeft:"auto"}]}>{selected?"OKUNACAK":"KAPALI"}</Text>
               </Pressable>;
             })}
-          <Action title="BİLDİRİMLERİ SESLİ OKU" sub={readNotificationsAloud ? 'Açık · yalnızca izin verilen bildirimler' : 'Kapalı'} onPress={() => {
+          <Action title="BİLDİRİM ÖZETİ" sub={readNotificationsAloud ? 'Açık · yalnızca izin verilen bildirimler' : 'Kapalı'} onPress={() => {
             const next = !readNotificationsAloud;
             setReadNotificationsAloud(next);
             UltronVoice.setNotificationReadAloud(next).catch(() => {
