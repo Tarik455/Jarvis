@@ -1,8 +1,6 @@
 name: Build ULTRON Android APK
 
 on:
-  push:
-    branches: [ultron-mobile]
   workflow_dispatch:
 
 permissions:
