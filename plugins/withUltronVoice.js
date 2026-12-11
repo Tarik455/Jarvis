@@ -36,8 +36,8 @@ function withUltronVoice(config) {
     const dependency = 'implementation "com.alphacephei:vosk-android:0.3.47"';
     if (!mod.modResults.contents.includes('com.alphacephei:vosk-android')) {
       mod.modResults.contents = mod.modResults.contents.replace(
-        /dependencies\\s*\\{/,
-        (match) => match + '\\n    ' + dependency
+        /dependencies\s*\{/,
+        (match) => match + '\n    ' + dependency
       );
     }
     return mod;
