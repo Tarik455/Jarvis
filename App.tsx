@@ -114,12 +114,12 @@ function AppShell() {
     Speech.getAvailableVoicesAsync().then(voices => {
       if (!active) return;
       const turkish = voices.filter(v => v.language?.toLowerCase().startsWith('tr'));
-      const local = turkish.filter(v => !v.networkConnectionRequired);
+      const local = turkish.filter(v => !(v as typeof v & { networkConnectionRequired?: boolean }).networkConnectionRequired);
       const pool = local.length ? local : turkish;
       const chosen = pool.find(v => /male|erkek/i.test(v.name + ' ' + v.identifier)) ?? pool[0];
       if (chosen) {
         setVoiceIdentifier(current => current || chosen.identifier);
-        setVoiceLabel(chosen.name + (chosen.networkConnectionRequired ? ' · çevrimiçi' : ' · cihazda'));
+        setVoiceLabel(chosen.name + ((chosen as typeof chosen & { networkConnectionRequired?: boolean }).networkConnectionRequired ? ' · çevrimiçi' : ' · cihazda'));
       } else setVoiceLabel('Türkçe ses paketi bulunamadı');
     }).catch(() => { if (active) setVoiceLabel('Android varsayılan sesi kullanılacak'); });
     return () => { active = false; };
@@ -164,7 +164,7 @@ function AppShell() {
     loop.start();
     return () => loop.stop();
   },[speaking,voicePulse]);
-  const send = async (voiceText?: string) => {
+  const send = async (voiceText?: string): Promise<void> => {
     const text = (voiceText ?? prompt).trim();
     if (!text || busy) return;
     setPrompt(''); setBusy(true); setSources([]);
@@ -174,10 +174,11 @@ function AppShell() {
     const botId = Date.now() + 1;
     // The chat view renders a live thinking indicator while the response is being prepared.
     let answer = '';
+    let results: WebSource[] = [];
     try {
       let researchContext = '';
       if (online) {
-        const results = await searchWeb(text);
+        results = await searchWeb(text);
         setSources(results);
         researchContext = results.map((item, i) => `[Kaynak ${i + 1}] ${item.title}\n${item.extract}\nURL: ${item.url}`).join('\n\n');
         if (!results.length) researchContext = 'Arama sağlayıcısı bu sorgu için sonuç döndürmedi.';
