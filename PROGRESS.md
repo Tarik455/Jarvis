@@ -13,7 +13,7 @@
 - [x] Security boundary documentation
 
 ## Not yet implemented / needs device testing
-- [ ] Real local LLM inference (llama.rn + downloadable GGUF models)
+- [ ] Gemma 4 E4B LiteRT-LM integration: source added; native build and device validation pending
 - [ ] Turkish offline speech recognition (Whisper)
 - [ ] Fully offline Turkish neural TTS (Piper / Sherpa-ONNX)
 - [ ] Reminder scheduling and notification delivery tests
@@ -45,10 +45,11 @@
 ## Yerel yapay zekâ ve ayar kalıcılığı (10 Aralık 2026)
 - [x] Araştırma modu, seslendirme tercihi ve ana ekran görünümünü AsyncStorage ile kalıcı kaydetme.
 - [x] Açılışta kaydedilmiş tercihleri geri yükleme.
-- [x] llama.rn native bağımlılığını ve Expo config plugin'ini ekleme (New Architecture açık).
-- [x] Qwen 3.5 0.8B Q4_K_M model indirme/yönetim akışı (yaklaşık 542 MB).
-- [x] Modeli cihazda belleğe yükleme ve sohbet mesajlarını yerel llama.cpp motoruna gönderme.
-- [x] Token akışını sohbet arayüzünde gösterme; yerel modeli bellekten çıkarma ve dosyayı silme.
+- [x] Gemma 4 E4B için LiteRT-LM Kotlin native köprüsü ve model indirme servisi eklendi.
+- [x] GPU öncelikli yükleme ve bellek kontrolüyle CPU yedek yolu eklendi.
+- [x] Model dosyası için SHA-256 doğrulaması eklendi; doğrulama sonrası eski Qwen dosyaları temizlenir.
+- [ ] LiteRT-LM / Kotlin Gradle uyumluluğu ve Android native derlemesi doğrulanacak.
+- [ ] Gemma'nın gerçek telefonda yüklenmesi, Türkçe yanıt kalitesi, hız ve bellek tüketimi test edilecek.
 - [ ] GitHub Actions bağımlılık ve Android native APK derlemesini doğrulama.
 - [ ] Modelin gerçek telefonda yüklenmesi ve Türkçe yanıt kalitesini fiziksel cihazda test etme.
 - [ ] Dosya SHA-256 doğrulamasını uygulama içine ekleme.
