@@ -13,7 +13,7 @@
 - [x] Security boundary documentation
 
 ## Not yet implemented / needs device testing
-- [ ] Gemma 4 E4B LiteRT-LM integration: source added; native build and device validation pending
+- [ ] Gemma 4 E2B LiteRT-LM integration: source added; native build and device validation pending
 - [ ] Turkish offline speech recognition (Whisper)
 - [ ] Fully offline Turkish neural TTS (Piper / Sherpa-ONNX)
 - [ ] Reminder scheduling and notification delivery tests
@@ -45,7 +45,7 @@
 ## Yerel yapay zekâ ve ayar kalıcılığı (10 Aralık 2026)
 - [x] Araştırma modu, seslendirme tercihi ve ana ekran görünümünü AsyncStorage ile kalıcı kaydetme.
 - [x] Açılışta kaydedilmiş tercihleri geri yükleme.
-- [x] Gemma 4 E4B için LiteRT-LM Kotlin native köprüsü ve model indirme servisi eklendi.
+- [x] Gemma 4 E2B için LiteRT-LM Kotlin native köprüsü ve model indirme servisi eklendi.
 - [x] GPU öncelikli yükleme ve bellek kontrolüyle CPU yedek yolu eklendi.
 - [x] Model dosyası için SHA-256 doğrulaması eklendi; doğrulama sonrası eski Qwen dosyaları temizlenir.
 - [ ] LiteRT-LM / Kotlin Gradle uyumluluğu ve Android native derlemesi doğrulanacak.
