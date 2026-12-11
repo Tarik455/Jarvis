@@ -48,3 +48,8 @@ Android arka plan ve ekran erişimi sınırları için `docs/ANDROID_BACKGROUND_
 
 ## Android "Ultron" uyandırma kelimesi
 Bireysel geliştiriciye uygun açık kaynak sherpa-onnx seçeneği ve önemli Türkçe model kısıtı [docs/WAKE_WORD_ANDROID.md](docs/WAKE_WORD_ANDROID.md) dosyasında belgelenmiştir. Türkçe algılama modeli ve Android foreground service doğrulanmadan özellik hazır olarak işaretlenmeyecektir.
+
+
+## Gemma E2B notification summaries
+
+The Android notification listener now calls the same process-wide LiteRT-LM Gemma 4 E2B runtime used by chat. Allowed notifications are summarized locally and spoken by Android TTS as soon as inference completes, including while the app UI is in the background. The listener does not create a second model instance while the shared runtime is loaded. Notification access, selected-chat filters, lock-screen privacy checks, and sensitive-code suppression remain in place. If Gemma is unavailable, ULTRON speaks a brief generic failure notice rather than reading the raw notification.
