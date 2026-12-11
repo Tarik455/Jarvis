@@ -15,10 +15,33 @@ function withUltronVoice(config) {
         manifest['uses-permission'].push({ $: { 'android:name': name } });
       }
     }
+    manifest.queries = manifest.queries || [];
+    if (!manifest.queries.some((item) => item.intent?.some((intent) => intent.category?.some((category) => category.$?.['android:name'] === 'android.intent.category.LAUNCHER')))) {
+      manifest.queries.push({
+        intent: [{
+          action: [{ $: { 'android:name': 'android.intent.action.MAIN' } }],
+          category: [{ $: { 'android:name': 'android.intent.category.LAUNCHER' } }],
+        }],
+      });
+    }
     const app = manifest.application?.[0];
     if (app) {
       app.service = app.service || [];
       const serviceName = 'com.tarik.ultron.voice.UltronWakeWordService';
+      const notificationServiceName = 'com.tarik.ultron.voice.UltronNotificationListenerService';
+      if (!app.service.some((item) => item.$['android:name'] === notificationServiceName)) {
+        app.service.push({
+          $: {
+            'android:name': notificationServiceName,
+            'android:label': 'ULTRON bildirim okuyucu',
+            'android:permission': 'android.permission.BIND_NOTIFICATION_LISTENER_SERVICE',
+            'android:exported': 'false',
+          },
+          'intent-filter': [{
+            action: [{ $: { 'android:name': 'android.service.notification.NotificationListenerService' } }],
+          }],
+        });
+      }
       if (!app.service.some((item) => item.$['android:name'] === serviceName)) {
         app.service.push({
           $: {
