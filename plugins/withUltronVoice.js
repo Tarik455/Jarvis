@@ -1,7 +1,7 @@
-const { withAndroidManifest, withAppBuildGradle } = require('@expo/config-plugins');
+const { withAndroidManifest } = require('@expo/config-plugins');
 
 function withUltronVoice(config) {
-  config = withAndroidManifest(config, (mod) => {
+  return withAndroidManifest(config, (mod) => {
     const manifest = mod.modResults.manifest;
     manifest['uses-permission'] = manifest['uses-permission'] || [];
     const permissions = [
@@ -18,10 +18,11 @@ function withUltronVoice(config) {
     const app = manifest.application?.[0];
     if (app) {
       app.service = app.service || [];
-      if (!app.service.some((item) => item.$['android:name'] === '.UltronWakeWordService')) {
+      const serviceName = 'com.tarik.ultron.voice.UltronWakeWordService';
+      if (!app.service.some((item) => item.$['android:name'] === serviceName)) {
         app.service.push({
           $: {
-            'android:name': 'com.tarik.ultron.voice.UltronWakeWordService',
+            'android:name': serviceName,
             'android:exported': 'false',
             'android:foregroundServiceType': 'microphone',
             'android:stopWithTask': 'false',
@@ -31,18 +32,6 @@ function withUltronVoice(config) {
     }
     return mod;
   });
-
-  config = withAppBuildGradle(config, (mod) => {
-    const dependency = 'implementation "com.alphacephei:vosk-android:0.3.47"';
-    if (!mod.modResults.contents.includes('com.alphacephei:vosk-android')) {
-      mod.modResults.contents = mod.modResults.contents.replace(
-        /dependencies\s*\{/,
-        (match) => match + '\n    ' + dependency
-      );
-    }
-    return mod;
-  });
-  return config;
 }
 
 module.exports = withUltronVoice;
