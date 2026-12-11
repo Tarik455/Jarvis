@@ -35,6 +35,7 @@ object UltronSpeechRuntime {
   @Volatile private var engine: TextToSpeech? = null
   @Volatile private var track: AudioTrack? = null
   private var initializing = false
+  private var cacheDirectory: File? = null
   private var current: Job? = null
   private var currentFile: File? = null
   private var activeId: String? = null
@@ -47,6 +48,7 @@ object UltronSpeechRuntime {
       return
     }
     main.post {
+      cacheDirectory = File(context.cacheDir, "ultron-tts").apply { mkdirs() }
       queue.addLast(Job(cleaned, onComplete))
       ensureEngine(context.applicationContext)
     }
@@ -72,8 +74,8 @@ object UltronSpeechRuntime {
       val selected = localTurkish.firstOrNull { it.name.contains("male", true) || it.name.contains("erkek", true) }
         ?: localTurkish.firstOrNull()
       try {
-        if (selected != null) active.voice = selected
         active.language = locale
+        if (selected != null) active.voice = selected
         active.setSpeechRate(0.88f)
         active.setPitch(0.78f)
       } catch (_: Exception) { }
@@ -114,7 +116,7 @@ object UltronSpeechRuntime {
       return
     }
     current = job
-    val file = File.createTempFile("ultron-voice-", ".wav", null).apply { deleteOnExit() }
+    val file = File.createTempFile("ultron-voice-", ".wav", cacheDirectory)
     currentFile = file
     activeId = "ultron-synth-" + UUID.randomUUID().toString()
     fallbackPlayback = false
