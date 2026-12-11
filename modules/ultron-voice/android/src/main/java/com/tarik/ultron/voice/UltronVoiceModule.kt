@@ -257,15 +257,25 @@ class UltronVoiceModule : Module() {
     }
 
     AsyncFunction("getInstagramDmCandidates") {
-      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction emptyList<String>()
-      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
-        .getStringSet("instagram_dm_candidates", emptySet<String>())?.toList()?.sorted() ?: emptyList()
+      val context = appContext.reactContext?.applicationContext
+      if (context == null) {
+        listOf<String>()
+      } else {
+        val preferences = context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        val stored: Set<String>? = preferences.getStringSet("instagram_dm_candidates", null)
+        stored?.toList()?.sorted() ?: listOf<String>()
+      }
     }
 
     AsyncFunction("getSelectedInstagramDms") {
-      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction emptyList<String>()
-      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
-        .getStringSet("instagram_selected_dms", emptySet<String>())?.toList()?.sorted() ?: emptyList()
+      val context = appContext.reactContext?.applicationContext
+      if (context == null) {
+        listOf<String>()
+      } else {
+        val preferences = context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        val stored: Set<String>? = preferences.getStringSet("instagram_selected_dms", null)
+        stored?.toList()?.sorted() ?: listOf<String>()
+      }
     }
 
     AsyncFunction("setSelectedInstagramDms") { chats: List<String> ->
@@ -283,15 +293,25 @@ class UltronVoiceModule : Module() {
     }
 
     AsyncFunction("getWhatsAppChatCandidates") {
-      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction emptyList<String>()
-      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
-        .getStringSet("whatsapp_chat_candidates", emptySet<String>())?.toList()?.sorted() ?: emptyList()
+      val context = appContext.reactContext?.applicationContext
+      if (context == null) {
+        listOf<String>()
+      } else {
+        val preferences = context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        val stored: Set<String>? = preferences.getStringSet("whatsapp_chat_candidates", null)
+        stored?.toList()?.sorted() ?: listOf<String>()
+      }
     }
 
     AsyncFunction("getSelectedWhatsAppChats") {
-      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction emptyList<String>()
-      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
-        .getStringSet("whatsapp_selected_chats", emptySet<String>())?.toList()?.sorted() ?: emptyList()
+      val context = appContext.reactContext?.applicationContext
+      if (context == null) {
+        listOf<String>()
+      } else {
+        val preferences = context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        val stored: Set<String>? = preferences.getStringSet("whatsapp_selected_chats", null)
+        stored?.toList()?.sorted() ?: listOf<String>()
+      }
     }
 
     AsyncFunction("setSelectedWhatsAppChats") { chats: List<String> ->
