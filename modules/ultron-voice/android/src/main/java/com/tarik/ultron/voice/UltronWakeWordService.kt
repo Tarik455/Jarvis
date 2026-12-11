@@ -151,10 +151,20 @@ class UltronWakeWordService : Service() {
   private fun buildNotification(message: String): Notification {
     val stopIntent = Intent(this, UltronWakeWordService::class.java).setAction("STOP")
     val stopPending = PendingIntent.getService(this, 1, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    // Android does not allow a microphone foreground service to force an activity
+    // to the foreground. Tapping this persistent notification opens ULTRON's chat.
+    val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      putExtra("ultron_open_chat", true)
+    }
+    val openChatPending = launchIntent?.let {
+      PendingIntent.getActivity(this, 2, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
     return NotificationCompat.Builder(this, CHANNEL_ID)
       .setSmallIcon(applicationInfo.icon)
       .setContentTitle("ULTRON sesli etkinleştirme")
       .setContentText(message)
+      .setContentIntent(openChatPending)
       .setOngoing(true)
       .addAction(0, "Durdur", stopPending)
       .build()
