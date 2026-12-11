@@ -65,9 +65,12 @@ object UltronSpeechRuntime {
       initializing = false
       val active = engine
       if (status != TextToSpeech.SUCCESS || active == null) {
-        finishCurrent()
-        return@TextToSpeech
-      }
+        try { active?.shutdown() } catch (_: Exception) {}
+        engine = null
+        val failed = queue.toList()
+        queue.clear()
+        failed.forEach { try { it.onComplete.invoke() } catch (_: Exception) {} }
+      } else {
       val locale = Locale("tr", "TR")
       val voices = active.voices.orEmpty()
       val localTurkish = voices.filter { it.locale.language == "tr" && !it.isNetworkConnectionRequired }
@@ -105,6 +108,7 @@ object UltronSpeechRuntime {
         }
       })
       pump()
+      }
     }
   }
 
@@ -128,7 +132,8 @@ object UltronSpeechRuntime {
     if (result != TextToSpeech.SUCCESS) {
       fallbackPlayback = true
       activeId = "ultron-fallback-" + UUID.randomUUID().toString()
-      active.speak(job.text, TextToSpeech.QUEUE_FLUSH, null, activeId)
+      val fallbackResult = active.speak(job.text, TextToSpeech.QUEUE_FLUSH, null, activeId)
+      if (fallbackResult != TextToSpeech.SUCCESS) finishCurrent()
     }
   }
 
@@ -138,10 +143,11 @@ object UltronSpeechRuntime {
       val active = engine
       fallbackPlayback = true
       activeId = "ultron-fallback-" + UUID.randomUUID().toString()
-      active?.speak(job.text, TextToSpeech.QUEUE_FLUSH, null, activeId)
-      if (active == null) finishCurrent()
+      val fallbackResult = active?.speak(job.text, TextToSpeech.QUEUE_FLUSH, null, activeId)
+      if (fallbackResult != TextToSpeech.SUCCESS) finishCurrent()
       return
     }
+    val expectedId = activeId
     Thread({
       try {
         val processed = applyUltronTone(wav.pcm, wav.sampleRate, wav.channels)
@@ -175,7 +181,9 @@ object UltronSpeechRuntime {
       } catch (_: Exception) {
         // A device-specific audio output failure should not crash the assistant.
       } finally {
-        main.post { finishCurrent() }
+        main.post {
+          if (current === job && activeId == expectedId) finishCurrent()
+        }
       }
     }, "UltronSpeechPlayback").start()
   }
