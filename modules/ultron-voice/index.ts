@@ -18,7 +18,7 @@ export const UltronVoice = {
   hasNotificationAccess: (): Promise<boolean> => NativeVoice.hasNotificationAccess(),
   openNotificationAccessSettings: (): Promise<boolean> => NativeVoice.openNotificationAccessSettings(),
   setNotificationReadAloud: (enabled: boolean): Promise<boolean> => NativeVoice.setNotificationReadAloud(enabled),
-  getRecentNotifications: (): Promise<{ id: string; packageName: string; app: string; title: string; text: string; postedAt: number }[]> => NativeVoice.getRecentNotifications(),
+  getNotificationReadAloud: (): Promise<boolean> => NativeVoice.getNotificationReadAloud(),
   getInstalledApps: (): Promise<{ packageName: string; label: string }[]> => NativeVoice.getInstalledApps(),
   launchApp: (packageName: string): Promise<boolean> => NativeVoice.launchApp(packageName),
   addListener: emitter.addListener.bind(emitter),
