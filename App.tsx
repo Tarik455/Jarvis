@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, TextInput, Pressable, ScrollView, StyleSheet, Linking,
-  Alert, Platform, KeyboardAvoidingView, Animated, PanResponder, PermissionsAndroid
+  Alert, Platform, KeyboardAvoidingView, Animated, PanResponder, PermissionsAndroid, AppState
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Speech from 'expo-speech';
@@ -16,6 +16,7 @@ import { searchWeb, type WebSource } from './src/services/webSearch';
 import { ULTRON_PERSONALITY } from './src/config/personality';
 import { UltronVoice } from './modules/ultron-voice';
 import { handleCommunicationCommand } from './src/services/communication';
+import { handleAppLaunchCommand } from './src/services/appActions';
 
 type Message = { id: number; role: 'user' | 'assistant'; text: string };
 type Tab = 'CORE' | 'CHAT' | 'APPS' | 'MEMORY' | 'SETTINGS';
@@ -95,6 +96,9 @@ function AppShell() {
   const [voskBusy, setVoskBusy] = useState(false);
   const [wakeListening, setWakeListening] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState('Uyandırma kapalı.');
+  const [notificationAccess, setNotificationAccess] = useState(false);
+  const [readNotificationsAloud, setReadNotificationsAloud] = useState(false);
+  const [lastNotificationText, setLastNotificationText] = useState('Henüz bildirim alınmadı.');
   const pendingVoiceCommand = useRef<string | null>(null);
 
   useEffect(() => {
@@ -104,11 +108,15 @@ function AppShell() {
       const text = event.text?.trim();
       if (text) { pendingVoiceCommand.current = text; setPrompt(text); setTab('CHAT'); setVoiceStatus('Komut tanındı; sohbet yanıtı hazırlanıyor.'); }
     });
+    const notificationSub = UltronVoice.addListener('onNotificationPosted', event => {
+      const sender = event.title?.trim();
+      setLastNotificationText(sender ? `${sender} · ${event.app}` : event.app || 'Yeni bildirim');
+    });
     const statusSub = UltronVoice.addListener('onVoiceStatus', event => {
       setVoiceStatus(event.status);
       if (event.status.toLocaleLowerCase('tr-TR').includes('durdu')) setWakeListening(false);
     });
-    return () => { wakeSub.remove(); commandSub.remove(); statusSub.remove(); };
+    return () => { wakeSub.remove(); commandSub.remove(); statusSub.remove(); notificationSub.remove(); };
   }, []);
 
   useEffect(() => {
@@ -203,6 +211,20 @@ function AppShell() {
     if (!text || busy) return;
     setPrompt(''); setBusy(true); setSources([]);
     const communicationHandled = await handleCommunicationCommand(text);
+    if (!communicationHandled) {
+      const appHandled = await handleAppLaunchCommand(text);
+      if (appHandled) {
+        const confirmation = 'İstediğin uygulamayı açma komutunu işledim.';
+        const userMessage: Message = { id: Date.now(), role: 'user', text };
+        const assistantMessage: Message = { id: Date.now() + 1, role: 'assistant', text: confirmation };
+        setMessages(old => [...old, userMessage, assistantMessage]);
+        await saveMessage('user', text);
+        await saveMessage('assistant', confirmation);
+        speak(confirmation);
+        setBusy(false);
+        return;
+      }
+    }
     if (communicationHandled) {
       const confirmation = 'İşlem hazır. Uygulamayı açmadan ve mesajı göndermeden önce onayını istedim; son gönderim senin kontrolünde.';
       const userMessage: Message = { id: Date.now(), role: 'user', text };
@@ -451,6 +473,8 @@ function AppShell() {
           <Action title="INSTAGRAM" sub="Varsayılan uygulama veya tarayıcı" onPress={openInstagram}/>
           <Action title="TELEFON" sub="Arama ekranını kullanıcı onayıyla aç" onPress={dial}/>
           <Action title="MESAJLAR" sub="SMS uygulamasını aç; gönderim sende" onPress={sms}/>
+          <Text style={s.groupTitle}>TÜM YÜKLÜ UYGULAMALAR</Text>
+          <View style={s.modeNote}><Text style={s.actionTitle}>GENEL UYGULAMA BAŞLATICI</Text><Text style={s.noteText}>ULTRON artık Android'de açılabilir durumdaki yüklü uygulamaları isimlerinden bulabilir. Örneğin: “YouTube'u aç”, “Spotify'ı aç”, “Haritalar uygulamasını aç”. Uygulama içindeki her işlemi her uygulamada otomatik yapabildiği anlamına gelmez.</Text></View>
           <Text style={s.groupTitle}>SİSTEM İZİNLERİ</Text>
           <Action title="TAKVİM İZNİ" sub="Etkinlik eklemek için izin iste" onPress={addCalendar}/>
           <Action title="BİLDİRİM İZNİ" sub={permissions.notifications} onPress={requestNotifications}/>
@@ -474,6 +498,24 @@ function AppShell() {
           <View style={s.modeNote}><Text style={s.actionTitle}>ULTRON UYANDIRMA MOTORU</Text><Text style={s.noteText2}>{voiceStatus}</Text><Text style={s.noteText}>Türkçe ses modeli yaklaşık 35 MB. İlk kurulumda indirilir; sonrasında tanıma cihazda ve internetsiz çalışır. Dinleme yalnızca sen açtığında başlar ve sürekli bildirim gösterir.</Text></View>
           {!voskInstalled && <Pressable style={s.primary} onPress={installVosk} disabled={voskBusy}><Text style={s.primaryText}>{voskBusy?'MODEL İNDİRİLİYOR…':'TÜRKÇE VOSK MODELİNİ İNDİR · ~48 MB'}</Text></Pressable>}
           {voskInstalled && <Pressable style={wakeListening?s.dangerButton:s.primary} onPress={toggleWakeWord}><Text style={wakeListening?s.outlineText:s.primaryText}>{wakeListening?'ULTRON UYANDIRMAYI KAPAT':'“ULTRON” UYANDIRMA KELİMESİNİ AÇ'}</Text></Pressable>}
+          <Text style={s.groupTitle}>BİLDİRİM OKUMA · TÜM UYGULAMALAR</Text>
+          <View style={s.modeNote}>
+            <Text style={s.actionTitle}>ULTRON BİLDİRİM ASİSTANI</Text>
+            <Text style={s.noteText2}>{notificationAccess ? 'Android bildirim erişimi açık' : 'Android bildirim erişimi henüz verilmedi'}</Text>
+            <Text style={s.noteText}>Bu izin, seçtiğin değil cihazdaki uygulamalardan gelen bildirimlerin içeriğini ULTRON’un görmesine imkân verir. Bildirimler cihazda işlenir. Hassas doğrulama ve güvenlik kodlarını sesli okumaz. Ekran kilitliyken bildirimleri seslendirmez. İzni Android ayarlarından istediğin zaman kapatabilirsin.</Text>
+            <Text style={s.noteText2}>Son alınan bildirim: {lastNotificationText}</Text>
+          </View>
+          <Pressable style={s.primary} onPress={() => UltronVoice.openNotificationAccessSettings().catch(() => Alert.alert('Ayarlar açılamadı', 'Android bildirim erişimi ayarları açılamadı.'))}>
+            <Text style={s.primaryText}>{notificationAccess ? 'BİLDİRİM ERİŞİMİNİ YÖNET' : 'BİLDİRİM ERİŞİMİNE İZİN VER'}</Text>
+          </Pressable>
+          <Action title="BİLDİRİMLERİ SESLİ OKU" sub={readNotificationsAloud ? 'Açık · ekran kilidi açıkken' : 'Kapalı'} onPress={() => {
+            const next = !readNotificationsAloud;
+            setReadNotificationsAloud(next);
+            UltronVoice.setNotificationReadAloud(next).catch(() => {
+              setReadNotificationsAloud(!next);
+              Alert.alert('Ayar kaydedilemedi', 'Bildirim seslendirme ayarı değiştirilemedi.');
+            });
+          }}/>
           <Text style={s.groupTitle}>ANA EKRAN GÖRÜNÜMÜ</Text>
           <View style={s.settingChoices}>{([['HOLOGRAM','Boydan hologram'],['FACE','Robotik yüz'],['CORE','Enerji çekirdeği']] as const).map(([mode,label])=><Pressable key={mode} onPress={()=>setVisual(mode)} style={[s.settingChoice,visual===mode&&s.settingChoiceActive]}><Text style={[s.settingChoiceText,visual===mode&&s.settingChoiceTextActive]}>{label}</Text></Pressable>)}</View>
           <Action title="AÇILIŞ ANİMASYONU" sub={introEnabled?'Yaklaşık 2 saniyelik mekanik açılış açık':'Açılış animasyonu kapalı'} onPress={()=>setIntroEnabled(v=>!v)}/>
