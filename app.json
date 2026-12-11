@@ -4,6 +4,7 @@
     "slug": "ultron-mobile",
     "version": "0.1.0",
     "orientation": "default",
+    "softwareKeyboardLayoutMode": "resize",
     "userInterfaceStyle": "dark",
     "android": {
       "package": "com.tarik.ultronmobile",

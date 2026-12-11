@@ -8,6 +8,10 @@ import android.content.IntentFilter
 import android.content.ComponentName
 import android.app.NotificationManager
 import android.provider.Settings
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.os.Bundle
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.Promise
@@ -21,6 +25,7 @@ import java.util.zip.ZipInputStream
 
 class UltronVoiceModule : Module() {
   private var receiver: BroadcastReceiver? = null
+  private var dictationRecognizer: SpeechRecognizer? = null
 
   companion object {
     private const val MODEL_DIR = "vosk-model-small-tr-0.3"
@@ -45,7 +50,7 @@ class UltronVoiceModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("UltronVoice")
-    Events("onWakeWord", "onRecognizedText", "onVoiceStatus", "onNotificationPosted")
+    Events("onWakeWord", "onRecognizedText", "onVoiceStatus", "onNotificationPosted", "onDictationResult", "onDictationStatus")
 
     OnCreate {
       val context = appContext.reactContext?.applicationContext ?: return@OnCreate
@@ -82,6 +87,55 @@ class UltronVoiceModule : Module() {
         receiver?.let { try { context.unregisterReceiver(it) } catch (_: Exception) {} }
       }
       receiver = null
+      dictationRecognizer?.destroy()
+      dictationRecognizer = null
+    }
+
+    AsyncFunction("startDictation") {
+      val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
+      if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) throw SecurityException("Mikrofon izni gerekli.")
+      if (!SpeechRecognizer.isRecognitionAvailable(context)) throw IllegalStateException("Cihazda konuşma tanıma servisi bulunamadı.")
+      appContext.mainQueue.launch {
+        try {
+          dictationRecognizer?.destroy()
+          val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+          dictationRecognizer = recognizer
+          recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { sendEvent("onDictationStatus", mapOf("status" to "listening")) }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onError(error: Int) { sendEvent("onDictationStatus", mapOf("status" to "error")); dictationRecognizer?.destroy(); dictationRecognizer = null }
+            override fun onResults(results: Bundle?) {
+              val recognized = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+              if (recognized.isNotBlank()) sendEvent("onDictationResult", mapOf("text" to recognized))
+              sendEvent("onDictationStatus", mapOf("status" to "stopped"))
+              dictationRecognizer?.destroy(); dictationRecognizer = null
+            }
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+          })
+          val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+          }
+          recognizer.startListening(intent)
+        } catch (error: Exception) { sendEvent("onDictationStatus", mapOf("status" to "error")); throw error }
+      }
+      true
+    }
+
+    AsyncFunction("stopDictation") {
+      appContext.mainQueue.launch {
+        dictationRecognizer?.let { recognizer -> try { recognizer.cancel() } catch (_: Exception) {}; recognizer.destroy() }
+        dictationRecognizer = null
+        sendEvent("onDictationStatus", mapOf("status" to "stopped"))
+      }
+      true
     }
 
     AsyncFunction("isModelInstalled") {

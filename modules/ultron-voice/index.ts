@@ -5,6 +5,8 @@ type VoiceEvents = {
   onRecognizedText: (event: { text: string }) => void;
   onVoiceStatus: (event: { status: string }) => void;
   onNotificationPosted: (event: { app: string; title: string; text: string; packageName: string }) => void;
+  onDictationResult: (event: { text: string }) => void;
+  onDictationStatus: (event: { status: string }) => void;
 };
 
 const NativeVoice = requireNativeModule('UltronVoice');
@@ -15,6 +17,8 @@ export const UltronVoice = {
   isModelInstalled: (): Promise<boolean> => NativeVoice.isModelInstalled(),
   startWakeWord: (): Promise<boolean> => NativeVoice.startWakeWord(),
   stopWakeWord: (): Promise<boolean> => NativeVoice.stopWakeWord(),
+  startDictation: (): Promise<boolean> => NativeVoice.startDictation(),
+  stopDictation: (): Promise<boolean> => NativeVoice.stopDictation(),
   consumeWakeChatRequest: (): Promise<boolean> => NativeVoice.consumeWakeChatRequest(),
   hasNotificationAccess: (): Promise<boolean> => NativeVoice.hasNotificationAccess(),
   openNotificationAccessSettings: (): Promise<boolean> => NativeVoice.openNotificationAccessSettings(),
