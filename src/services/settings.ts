@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export type UltronSettings = {
   voiceEnabled: boolean;
-  visualMode: 'FACE' | 'CORE' | 'HOLOGRAM';
+  visualMode: 'FACE' | 'CORE';
   introEnabled: boolean;
   voiceIdentifier?: string;
 };
@@ -11,7 +11,7 @@ const KEY = 'ultron.settings.v2';
 const LEGACY_KEY = 'ultron.settings.v1';
 export const DEFAULT_SETTINGS: UltronSettings = {
   voiceEnabled: false,
-  visualMode: 'HOLOGRAM',
+  visualMode: 'FACE',
   introEnabled: true,
   voiceIdentifier: undefined,
 };
@@ -29,7 +29,7 @@ export async function readSettings(): Promise<UltronSettings> {
     const settings: UltronSettings = {
       // On the first upgrade, default to text-only while preserving the user's other preferences.
       voiceEnabled: migrated ? false : typeof parsed.voiceEnabled === 'boolean' ? parsed.voiceEnabled : DEFAULT_SETTINGS.voiceEnabled,
-      visualMode: parsed.visualMode === 'CORE' || parsed.visualMode === 'HOLOGRAM' ? parsed.visualMode : 'FACE',
+      visualMode: parsed.visualMode === 'CORE' ? 'CORE' : 'FACE',
       introEnabled: typeof parsed.introEnabled === 'boolean' ? parsed.introEnabled : DEFAULT_SETTINGS.introEnabled,
       voiceIdentifier: typeof parsed.voiceIdentifier === 'string' ? parsed.voiceIdentifier : undefined,
     };
