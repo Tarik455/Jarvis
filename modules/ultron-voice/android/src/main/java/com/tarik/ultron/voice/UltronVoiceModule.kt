@@ -122,7 +122,7 @@ class UltronVoiceModule : Module() {
           ZipInputStream(archive.inputStream().buffered()).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
-              val parts = entry.name.replace('\\\\', '/').split('/').filter { it.isNotBlank() }
+              val parts = entry.name.split('/').filter { it.isNotBlank() }
               // Official archive paths may begin with either
               // vosk-model-small-tr-0.3/ or models/vosk-model-small-tr-0.3/.
               val modelFolderIndex = parts.indexOf(MODEL_DIR)
