@@ -29,6 +29,8 @@ class UltronWakeWordService : Service() {
     const val ACTION_WAKE = "com.tarik.ultron.voice.WAKE"
     const val ACTION_COMMAND = "com.tarik.ultron.voice.COMMAND"
     const val ACTION_STATUS = "com.tarik.ultron.voice.STATUS"
+    const val ACTION_PAUSE = "com.tarik.ultron.voice.PAUSE"
+    const val ACTION_RESUME = "com.tarik.ultron.voice.RESUME"
     private const val CHANNEL_ID = "ultron-wakeword"
     private const val NOTIFICATION_ID = 7310
     private const val SAMPLE_RATE = 16000
@@ -72,6 +74,8 @@ class UltronWakeWordService : Service() {
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    if (intent?.action == ACTION_PAUSE) { pausedByApp = true; return START_STICKY }
+    if (intent?.action == ACTION_RESUME) { pausedByApp = false; resetRecognizerRequested = true; return START_STICKY }
     if (intent?.action == "STOP") {
       stopSelf()
       return START_NOT_STICKY
