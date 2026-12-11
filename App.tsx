@@ -19,7 +19,8 @@ import { UltronVoice } from './modules/ultron-voice';
 type Message = { id: number; role: 'user' | 'assistant'; text: string };
 type Tab = 'CORE' | 'CHAT' | 'APPS' | 'MEMORY' | 'SETTINGS';
 const dbPromise = SQLite.openDatabaseAsync('ultron.db');
-// ULTRON voice profile: prefer a local Turkish voice and use a lower pitch. Build validation fixes applied.\nconst red = '#FF0000';
+// ULTRON voice profile: prefer a local Turkish voice and use a lower pitch.
+const red = '#FF0000';
 const muted = '#9299a5';
 
 async function initDb() {
@@ -392,7 +393,7 @@ function AppShell() {
           <View style={s.chatControls}>
             <View style={s.composerRow}>
               <TextInput value={prompt} onChangeText={setPrompt} placeholder="ULTRON'a mesaj yaz..." placeholderTextColor={muted} style={s.composerInput} multiline/>
-              <Pressable style={[s.sendButton,busy&&{opacity:0.55}]} onPress={send} disabled={busy}><Text style={s.sendButtonText}>{busy?'…':'➤'}</Text></Pressable>
+              <Pressable style={[s.sendButton,busy&&{opacity:0.55}]} onPress={() => { void send(); }} disabled={busy}><Text style={s.sendButtonText}>{busy?'…':'➤'}</Text></Pressable>
             </View>
             <View style={s.chatFooter}><Text style={s.chatFooterText}>{online?'Araştırma açık · bulgular yanıtın içinde':'Sohbet geçmişi cihazında saklanır'}</Text><Pressable onPress={()=>setVoice(v=>!v)}><Text style={s.chatFooterAction}>SES {voice?'AÇIK':'KAPALI'}</Text></Pressable></View>
           </View>
