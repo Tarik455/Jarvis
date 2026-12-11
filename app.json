@@ -17,7 +17,11 @@
         "android.permission.RECORD_AUDIO",
         "android.permission.WRITE_CALENDAR",
         "android.permission.READ_CONTACTS"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/ultron-face.png",
+        "backgroundColor": "#000000"
+      }
     },
     "plugins": [
       "expo-sqlite",
@@ -49,6 +53,7 @@
         }
       ]
     ],
-    "newArchEnabled": true
+    "newArchEnabled": true,
+    "icon": "./assets/ultron-face.png"
   }
 }
