@@ -9,9 +9,6 @@ import android.content.ComponentName
 import android.app.NotificationManager
 import android.provider.Settings
 import android.content.pm.PackageManager
-import android.net.Uri
-import org.json.JSONArray
-import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
@@ -196,21 +193,9 @@ class UltronVoiceModule : Module() {
       true
     }
 
-    AsyncFunction("getRecentNotifications") {
-      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction emptyList<Map<String, Any>>()
-      val raw = context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE).getString("recent_notifications", "[]") ?: "[]"
-      val array = JSONArray(raw)
-      (0 until array.length()).map { index ->
-        val item = array.getJSONObject(index)
-        mapOf(
-          "id" to item.optString("id"),
-          "packageName" to item.optString("packageName"),
-          "app" to item.optString("app"),
-          "title" to item.optString("title"),
-          "text" to item.optString("text"),
-          "postedAt" to item.optLong("postedAt")
-        )
-      }
+    AsyncFunction("getNotificationReadAloud") {
+      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction false
+      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE).getBoolean("read_aloud", false)
     }
 
     AsyncFunction("getInstalledApps") {
