@@ -13,7 +13,7 @@ command -v ffmpeg >/dev/null || { echo "ffmpeg is required"; exit 1; }
 mkdir -p "$WORK" "$OUT" "$PACK_DIR"
 if [ ! -x "$VENV/bin/python" ]; then uv venv "$VENV" --python 3.12; fi
 uv pip install --python "$VENV/bin/python" --index-url https://download.pytorch.org/whl/cpu torch
-uv pip install --python "$VENV/bin/python" pocket-tts==3.3.0 onnx==1.17.0 onnxruntime==1.20.0 sentencepiece huggingface-hub pyyaml
+uv pip install --python "$VENV/bin/python" pocket-tts==3.3.0 beartype onnx==1.17.0 onnxruntime==1.20.0 sentencepiece huggingface-hub pyyaml
 curl --fail --location --retry 4 --retry-all-errors "$UPSTREAM/vendor/PocketTTS.cpp/export_onnx.py" -o "$WORK/export_onnx.py"
 curl --fail --location --retry 4 --retry-all-errors "$UPSTREAM/scripts/build_model_pack.py" -o "$WORK/build_model_pack.py"
 curl --fail --location --retry 4 --retry-all-errors "$HF/config.yaml" -o "$WORK/config.yaml"
