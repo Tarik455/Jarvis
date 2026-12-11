@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  View, Text, TextInput, Pressable, ScrollView, StyleSheet, Linking,
-  Alert, Platform, KeyboardAvoidingView, Animated, PanResponder, PermissionsAndroid, AppState
+  View, Text, TextInput, Pressable, ScrollView, StyleSheet, Linking, Image,
+  Alert, Platform, KeyboardAvoidingView, Keyboard, Animated, PanResponder, PermissionsAndroid, AppState
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Speech from 'expo-speech';
+import { SvgUri } from 'react-native-svg';
 import * as Calendar from 'expo-calendar';
 import * as Notifications from 'expo-notifications';
 import * as SQLite from 'expo-sqlite';
@@ -28,8 +29,8 @@ const muted = '#9299a5';
 
 function isResearchRequest(text: string): boolean {
   const value = text.toLocaleLowerCase('tr-TR').trim();
-  return /\b(araştır|internetten|internette|web'de|webde|google'da|güncel|bugün|şu anki|son dakika|haberleri|kaynak bul|kaynak göster|kaynakları|fiyatı|fiyatlarını|hava durumu|kur\b|döviz|borsa|maç sonucu|canlı skor|ne zaman yayınlan|en son gelişme)/i.test(value)
-    || /\b(karşılaştır|listele|öner|nereden satın|nerede satılıyor)\b/i.test(value) && /\b(güncel|internetten|kaynak|fiyat|ürün|mekan|restoran)\b/i.test(value);
+  return /\b(araştır|araştırma yap|incele|internetten|internette|web'de|webde|google'da|güncel|bugün|şu an|son dakika|haberleri|kaynak bul|kaynak göster|kaynakları|kaynakça|fiyatı|fiyatlarını|hava durumu|kur\b|döviz|borsa|maç sonucu|canlı skor|istatistik|verileri|ne zaman yayınlan|en son gelişme|hakkında bilgi|bilgi topla|kanıtları bul)/i.test(value)
+    || /\b(karşılaştır|listele|öner|nereden satın|nerede satılıyor|kimdir|nedir)\b/i.test(value) && /\b(güncel|internetten|kaynak|fiyat|ürün|mekan|restoran|detaylı|araştır)/i.test(value);
 }
 
 function quickGreeting(text: string): string | null {
@@ -72,6 +73,8 @@ function AppShell() {
   const [messages, setMessages] = useState<Message[]>([]);
   const chatScrollRef = useRef<ScrollView>(null);
   const [busy, setBusy] = useState(false);
+  const [dictating, setDictating] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const voicePulse = useRef(new Animated.Value(1)).current;
   const [voice, setVoice] = useState(true);
@@ -98,12 +101,25 @@ function AppShell() {
   const [voiceStatus, setVoiceStatus] = useState('Uyandırma kapalı.');
   const [notificationAccess, setNotificationAccess] = useState(false);
   const [readNotificationsAloud, setReadNotificationsAloud] = useState(false);
+  const [whatsAppChatCandidates, setWhatsAppChatCandidates] = useState<string[]>([]);
+  const [selectedWhatsAppChats, setSelectedWhatsAppChats] = useState<string[]>([]);
+  const [instagramDmCandidates, setInstagramDmCandidates] = useState<string[]>([]);
+  const [selectedInstagramDms, setSelectedInstagramDms] = useState<string[]>([]);
   const [lastNotificationText, setLastNotificationText] = useState('Henüz bildirim alınmadı.');
   const pendingVoiceCommand = useRef<string | null>(null);
 
   useEffect(() => {
+    const showSub = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+    return () => { showSub.remove(); hideSub.remove(); };
+  }, []);
+
+  useEffect(() => {
     UltronVoice.isModelInstalled().then(setVoskInstalled).catch(() => {});
-    const wakeSub = UltronVoice.addListener('onWakeWord', () => setVoiceStatus('ULTRON uyandı; komut bekleniyor.'));
+    const wakeSub = UltronVoice.addListener('onWakeWord', () => {
+      setTab('CHAT');
+      setVoiceStatus('ULTRON uyandı; komutunu söyleyebilirsin.');
+    });
     const commandSub = UltronVoice.addListener('onRecognizedText', event => {
       const text = event.text?.trim();
       if (text) { pendingVoiceCommand.current = text; setPrompt(text); setTab('CHAT'); setVoiceStatus('Komut tanındı; sohbet yanıtı hazırlanıyor.'); }
@@ -111,18 +127,40 @@ function AppShell() {
     const notificationSub = UltronVoice.addListener('onNotificationPosted', event => {
       const sender = event.title?.trim();
       setLastNotificationText(sender ? `${sender} · ${event.app}` : event.app || 'Yeni bildirim');
+      if (event.packageName === 'com.whatsapp' || event.packageName === 'com.whatsapp.w4b') {
+        UltronVoice.getWhatsAppChatCandidates().then(setWhatsAppChatCandidates).catch(() => {});
+      }
+      if (event.packageName === 'com.instagram.android') {
+        UltronVoice.getInstagramDmCandidates().then(setInstagramDmCandidates).catch(() => {});
+      }
+    });
+    const dictationSub = UltronVoice.addListener('onDictationResult', event => {
+      const recognized = event.text?.trim();
+      if (recognized) setPrompt(current => current ? `${current.trim()} ${recognized}` : recognized);
+      setDictating(false);
+    });
+    const dictationStatusSub = UltronVoice.addListener('onDictationStatus', event => {
+      if (event.status === 'listening') setDictating(true);
+      if (event.status === 'stopped' || event.status === 'error') setDictating(false);
     });
     const statusSub = UltronVoice.addListener('onVoiceStatus', event => {
       setVoiceStatus(event.status);
       if (event.status.toLocaleLowerCase('tr-TR').includes('durdu')) setWakeListening(false);
     });
-    return () => { wakeSub.remove(); commandSub.remove(); statusSub.remove(); notificationSub.remove(); };
+    return () => { wakeSub.remove(); commandSub.remove(); statusSub.remove(); notificationSub.remove(); dictationSub.remove(); dictationStatusSub.remove(); };
   }, []);
 
   useEffect(() => {
     const refreshNotificationAccess = () => {
       UltronVoice.hasNotificationAccess().then(setNotificationAccess).catch(() => {});
       UltronVoice.getNotificationReadAloud().then(setReadNotificationsAloud).catch(() => {});
+      UltronVoice.getWhatsAppChatCandidates().then(setWhatsAppChatCandidates).catch(() => {});
+      UltronVoice.getSelectedWhatsAppChats().then(setSelectedWhatsAppChats).catch(() => {});
+      UltronVoice.getInstagramDmCandidates().then(setInstagramDmCandidates).catch(() => {});
+      UltronVoice.getSelectedInstagramDms().then(setSelectedInstagramDms).catch(() => {});
+      UltronVoice.consumeWakeChatRequest().then(openChat => {
+        if (openChat) setTab('CHAT');
+      }).catch(() => {});
     };
     refreshNotificationAccess();
     const appStateSub = AppState.addEventListener('change', state => {
@@ -133,7 +171,6 @@ function AppShell() {
 
   useEffect(() => {
     readSettings().then(saved => {
-      setOnline(saved.onlineResearch);
       setVoice(saved.voiceEnabled);
       setVoiceIdentifier(saved.voiceIdentifier);
       setVisual(saved.visualMode);
@@ -160,8 +197,8 @@ function AppShell() {
   }, []);
 
   useEffect(() => {
-    if (settingsReady) writeSettings({ onlineResearch: online, voiceEnabled: voice, visualMode: visual, introEnabled, voiceIdentifier }).catch(() => {});
-  }, [online, voice, visual, introEnabled, voiceIdentifier, settingsReady]);
+    if (settingsReady) writeSettings({ voiceEnabled: voice, visualMode: visual, introEnabled, voiceIdentifier }).catch(() => {});
+  }, [voice, visual, introEnabled, voiceIdentifier, settingsReady]);
 
   useEffect(() => {
     let active = true;
@@ -186,6 +223,12 @@ function AppShell() {
   }, []);
 
   useEffect(() => {
+    if (settingsReady && voiceIdentifier) {
+      UltronVoice.setNotificationVoiceIdentifier(voiceIdentifier).catch(() => {});
+    }
+  }, [settingsReady, voiceIdentifier]);
+
+  useEffect(() => {
     if (!settingsReady || !introEnabled) return;
     setIntroVisible(true);
     introProgress.setValue(0);
@@ -205,8 +248,22 @@ function AppShell() {
 
   const speak = (text: string) => {
     if (!voice) return;
+    const pauseWakeListener = wakeListening;
+    if (pauseWakeListener) UltronVoice.setWakeWordPaused(true).catch(() => {});
+    const finishSpeech = () => {
+      setSpeaking(false);
+      if (pauseWakeListener) UltronVoice.setWakeWordPaused(false).catch(() => {});
+    };
     setSpeaking(true);
-    Speech.speak(text, { language: 'tr-TR', ...(voiceIdentifier ? { voice: voiceIdentifier } : {}), rate: 0.86, pitch: 0.72, onDone: () => setSpeaking(false), onStopped: () => setSpeaking(false), onError: () => setSpeaking(false) });
+    Speech.speak(text, { language: 'tr-TR', ...(voiceIdentifier ? { voice: voiceIdentifier } : {}), rate: 0.86, pitch: 0.72, onDone: finishSpeech, onStopped: finishSpeech, onError: finishSpeech });
+  };
+
+  const toggleVoice = () => {
+    if (voice) {
+      Speech.stop();
+      setSpeaking(false);
+    }
+    setVoice(!voice);
   };
 
   useEffect(() => {
@@ -218,6 +275,15 @@ function AppShell() {
     loop.start();
     return () => loop.stop();
   },[speaking,voicePulse]);
+  const toggleDictation = async () => {
+    if (dictating) { await UltronVoice.stopDictation().catch(() => {}); setDictating(false); return; }
+    if (Platform.OS !== 'android') { Alert.alert('Sesle yazma', 'Bu sürümde sesle yazma Android üzerinde destekleniyor.'); return; }
+    const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+    if (permission !== PermissionsAndroid.RESULTS.GRANTED) { Alert.alert('Mikrofon izni gerekli', 'Sesini metne çevirebilmem için mikrofon izni vermelisin.'); return; }
+    try { await UltronVoice.startDictation(); setDictating(true); }
+    catch (error) { setDictating(false); Alert.alert('Ses tanıma başlatılamadı', error instanceof Error ? error.message : 'Cihazın konuşma tanıma servisi kullanılamıyor.'); }
+  };
+
   const send = async (voiceText?: string): Promise<void> => {
     const text = (voiceText ?? prompt).trim();
     if (!text || busy) return;
@@ -257,17 +323,28 @@ function AppShell() {
     let results: WebSource[] = [];
     try {
       let researchContext = '';
-      const researchRequested = online && isResearchRequest(text);
+      const researchRequested = isResearchRequest(text);
+      let researchAvailable = false;
       if (researchRequested) {
-        results = await searchWeb(text);
-        setSources(results);
-        researchContext = results.map((item, i) => `[Kaynak ${i + 1}] ${item.title}\n${item.extract}\nURL: ${item.url}`).join('\n\n');
-        if (!results.length) researchContext = 'Arama sağlayıcısı bu sorgu için sonuç döndürmedi.';
+        try {
+          results = await searchWeb(text);
+          researchAvailable = true;
+          setOnline(true);
+          setSources(results);
+          researchContext = results.map((item, i) => `[Kaynak ${i + 1}] ${item.title}\n${item.extract}\nURL: ${item.url}`).join('\n\n');
+          if (!results.length) researchContext = 'İnternet bağlantısı mevcut; ancak arama sağlayıcısı bu sorgu için kullanılabilir kaynak döndürmedi.';
+        } catch {
+          setOnline(false);
+          setSources([]);
+          researchContext = 'İnternet bağlantısına veya arama sağlayıcısına erişilemiyor. Çevrimdışı modda yalnızca yerel modelin önceden öğrendiği bilgilerle yanıt ver. Güncel bilgi veya doğrulanmamış kaynak uydurma; bağlantı olmadığını açıkça belirt.';
+        }
       }
       if (localModelReady) {
-        const history = messages.slice(-8).map(m => ({ role: m.role, content: m.text })) as { role: 'user' | 'assistant'; content: string }[];
+        const history = messages.slice(-4).map(m => ({ role: m.role, content: m.text })) as { role: 'user' | 'assistant'; content: string }[];
         const userContent = researchRequested
-          ? `Kullanıcının sorusu: ${text}\n\nİnternet araştırma sonuçları:\n${researchContext}\n\nGörevin: Bu kaynakları tek bir doğal, sohbet tarzı Türkçe yanıtta sentezle. Arama sonuçlarını ham liste olarak tekrarlama. Kaynakların desteklediği iddiaların sonuna [1], [2] gibi numaralar koy. Kaynakta olmayan bilgiyi uydurma; çelişki ve belirsizlikleri açıkça belirt. Yanıtın sonunda ayrı bir bağlantı kataloğu oluşturma.`
+          ? researchAvailable
+            ? `Kullanıcının sorusu: ${text}\n\nİnternet araştırma sonuçları:\n${researchContext}\n\nGörevin: Bu kaynakları tek bir doğal, sohbet tarzı Türkçe yanıtta sentezle. Arama sonuçlarını ham liste olarak tekrarlama. Kaynakların desteklediği iddiaların sonuna [1], [2] gibi numaralar koy. Kaynakta olmayan bilgiyi uydurma; çelişki ve belirsizlikleri açıkça belirt. Yanıtın sonunda ayrı bir bağlantı kataloğu oluşturma.`
+            : `Kullanıcının araştırma isteği: ${text}\n\nDurum: ${researchContext}\n\nGörevin: Çevrimdışı bilgi sınırlarını dürüstçe belirt. Bildiğin genel bilgileri paylaşabilirsin; güncel veriyi, kaynakları veya doğrulayamadığın ayrıntıları uydurma.`
           : text;
         answer = await askLocalModel([
           { role: 'system', content: ULTRON_PERSONALITY.systemPrompt },
@@ -276,16 +353,18 @@ function AppShell() {
         ]);
         if (!answer.trim()) answer = 'Yanıt oluşturamadım. Sorunu biraz farklı ifade ederek tekrar deneyebilir misin?';
       } else if (researchRequested) {
-        answer = results.length
-          ? 'Araştırmayı tamamladım ve bulduğum kaynakları konuşmaya ekledim. Ancak bunları doğal bir yanıt hâlinde sentezleyebilmem için Ayarlar bölümünden yerel yapay zekâ modelini indirip belleğe yüklemen gerekiyor. Şimdilik bulguların kısa özeti:\n\n' + results.slice(0,3).map((item,i)=>'• '+item.title+': '+item.extract).join('\n\n')
-          : 'Bu sorgu için güvenilir ve kullanılabilir bir arama sonucu bulamadım. Daha belirgin bir arama ifadesi deneyebilirsin.';
+        answer = researchAvailable && results.length
+          ? 'Araştırmayı tamamladım ve bulduğum kaynakları konuşmaya ekledim. Ancak bunları doğal bir yanıt hâlinde sentezleyebilmem için yerel yapay zekâ modelini indirip belleğe yüklemen gerekiyor. Şimdilik bulguların kısa özeti:\n\n' + results.slice(0,3).map((item,i)=>'• '+item.title+': '+item.extract).join('\n\n')
+          : researchAvailable
+            ? 'Bağlantı var; ancak bu sorgu için kullanılabilir kaynak bulamadım.'
+            : 'İnternet bağlantısı bulunamadı. Çevrimdışı araştırma yanıtlarını oluşturabilmem için yerel yapay zekâ modelinin cihazda yüklü ve hazır olması gerekiyor.';
       } else {
         answer = quickGreeting(text) ?? 'ULTRON modeli henüz hazır değil. Ayarlar bölümünden yerel modeli indirip yüklediğinde seninle doğal şekilde sohbet edebileceğim.';
       }
     } catch (error) {
       answer = error instanceof Error ? `İşlem tamamlanamadı: ${error.message}` : 'ULTRON şu anda yanıt oluşturamadı.';
     }
-    setMessages(old => old.map(m => m.id === botId ? { id: botId, role: 'assistant', text: answer } : m));
+    setMessages(old => [...old, { id: botId, role: 'assistant', text: answer }]);
     await saveMessage('assistant', answer);
     speak(answer);
     setBusy(false);
@@ -418,9 +497,9 @@ function AppShell() {
     <StatusBar style="light" hidden backgroundColor="#000000" />
     <View style={s.top}>
       <View style={{flex:1}}><Text style={s.kicker}>PERSONAL INTELLIGENCE SYSTEM</Text><Text style={s.logo}>ULTRON<Text style={{color:red}}>.</Text></Text></View>
-      <View style={s.status}><View style={[s.dot,{backgroundColor:online?'#55d68b':red}]}/><Text style={s.statusText}>{online?'ONLINE RESEARCH':localModelReady?'LOCAL AI READY':'LOCAL MODE'}</Text></View>
+      <View style={s.status}><View style={[s.dot,{backgroundColor:online?'#55d68b':red}]}/><Text style={s.statusText}>AUTO RESEARCH</Text></View>
     </View>
-    <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined} keyboardVerticalOffset={8}>
+    <KeyboardAvoidingView style={{flex:1}} behavior="padding" keyboardVerticalOffset={Platform.OS==='android'?0:8}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.body,{paddingBottom:24+insets.bottom}]}>
         {tab === 'CORE' && <>
           <View style={s.hudHeader}>
@@ -428,21 +507,17 @@ function AppShell() {
             <View style={s.hudClock}><Text style={s.hudTime}>{new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'})}</Text><Text style={s.hudDate}>{new Date().toLocaleDateString('tr-TR',{day:'2-digit',month:'short'})}</Text></View>
           </View>
           <View style={s.hudStage}>
-            <View style={s.hudRing}/><View style={s.hudRingInner}/>
+            <Animated.View style={[s.hudRing,{transform:[{scale:voicePulse}]}]}/><Animated.View style={[s.hudRingInner,{transform:[{scale:voicePulse}]}]}/> 
             {visual === 'HOLOGRAM'
               ? <UltronHologram speaking={speaking} pulse={voicePulse}/>
               : visual === 'FACE'
                 ? <UltronFace pulse={voicePulse} speaking={speaking}/>
-                : <Animated.View style={[s.coreReactor,{transform:[{scale:voicePulse}]}]}><Text style={s.coreGlyph}>✦</Text><Text style={s.coreCaption}>ENERJİ ÇEKİRDEĞİ</Text></Animated.View>}
-            <Text style={s.hudStageLabel}>{visual==='HOLOGRAM'?'HOLOGRAM PROJEKSİYONU':visual==='FACE'?'ULTRON · YÜZ MODÜLÜ':'ENERJİ REAKTÖRÜ'}</Text>
-          </View>
-          <View style={s.visualPicker}>
-            {([['HOLOGRAM','BOYDAN HOLOGRAM'],['FACE','ULTRON KAFASI'],['CORE','ENERJİ ÇEKİRDEĞİ']] as const).map(([mode,label]) => <Pressable key={mode} onPress={()=>setVisual(mode)} style={[s.visualOption,visual===mode&&s.visualOptionActive]}><Text style={[s.visualOptionText,visual===mode&&s.visualOptionTextActive]}>{label}</Text></Pressable>)}
+                : <Animated.View style={[s.coreReactor,{transform:[{scale:voicePulse}]}]}><Text style={s.coreGlyph}>✦</Text></Animated.View>}
           </View>
           <View style={s.hudGrid}>
             <HudPanel title="YEREL ZEKA" value={localModelReady?'AKTİF':'HAZIR DEĞİL'} detail={localModelReady?'Cihaz üzerinde çalışıyor':'Ayarlar bölümünden model yükle'} />
             <HudPanel title="VOSK SES" value={voskInstalled?'KURULU':'KURULMADI'} detail={wakeListening?'Uyandırma dinlemesi açık':'Çevrimdışı Türkçe tanıma'} />
-            <HudPanel title="ARAŞTIRMA" value={online?'ÇEVRİMİÇİ':'ÇEVRİMDIŞI'} detail="Sohbet ayarından değiştir" />
+            <HudPanel title="ARAŞTIRMA" value="OTOMATİK" detail={online?'Son kontrol: bağlantı var':'Komut gelince bağlantı kontrolü'} />
             <HudPanel title="HAFIZA" value={String(messages.length)+' MESAJ'} detail={String(notes.length)+' kayıtlı not'} />
           </View>
           <Pressable style={s.voiceDock} onPress={()=>setTab('CHAT')}>
@@ -450,18 +525,10 @@ function AppShell() {
             <View style={{flex:1}}><Text style={s.voiceTitle}>{wakeListening?'ULTRON DİNLİYOR':'SOHBETE HAZIR'}</Text><Text style={s.voiceSub}>{wakeListening?'Uyandırma kelimesini söyle':'Komut vermek için sohbete dokun'}</Text></View>
             <Text style={s.voiceArrow}>›</Text>
           </Pressable>
-          <View style={s.grid}>
-            <Action title="YOUTUBE" sub="Uygulamada veya webde aç" onPress={openYouTube}/>
-            <Action title="INSTAGRAM" sub="Uygulamada veya webde aç" onPress={openInstagram}/>
-            <Action title="TELEFON" sub="Arama ekranı" onPress={dial}/>
-            <Action title="MESAJLAR" sub="SMS uygulaması" onPress={sms}/>
-            <Action title="TAKVİM" sub="Etkinlik ekle" onPress={addCalendar}/>
-          </View>
-        </>}
+         </>}
         {tab === 'CHAT' && <>
           <View style={s.chatTopLine}>
-            <View><Text style={s.chatTitle}>ULTRON</Text><Text style={s.chatSubtitle}>{localModelReady?'YEREL ZEKA AKTİF':'SOHBET MODU'} · {online?'ARAŞTIRMA AÇIK':'ARAŞTIRMA KAPALI'}</Text></View>
-            <Pressable style={[s.researchToggle,online&&s.modeActive]} onPress={()=>setOnline(v=>!v)}><Text style={s.researchToggleText}>⌕ {online?'WEB AÇIK':'WEB KAPALI'}</Text></Pressable>
+            <View><Text style={s.chatTitle}>ULTRON</Text><Text style={s.chatSubtitle}>{localModelReady?'YEREL ZEKA AKTİF':'SOHBET MODU'} · ARAŞTIRMA OTOMATİK</Text></View>
           </View>
           <View style={s.chatHistoryPanel}>
             <ScrollView ref={chatScrollRef} style={s.chatHistory} contentContainerStyle={s.chatHistoryContent} keyboardShouldPersistTaps="handled" onContentSizeChange={() => chatScrollRef.current?.scrollToEnd({ animated: true })}>
@@ -469,13 +536,7 @@ function AppShell() {
               {busy && <View style={[s.bubble,s.botBubble]}><Text style={s.role}>ULTRON</Text><Text style={s.thinking}>Yanıt hazırlanıyor…</Text></View>}
             </ScrollView>
           </View>
-          <View style={s.chatControls}>
-            <View style={s.composerRow}>
-              <TextInput value={prompt} onChangeText={setPrompt} placeholder="ULTRON'a mesaj yaz..." placeholderTextColor={muted} style={s.composerInput} multiline/>
-              <Pressable style={[s.sendButton,busy&&{opacity:0.55}]} onPress={() => { void send(); }} disabled={busy}><Text style={s.sendButtonText}>{busy?'…':'➤'}</Text></Pressable>
-            </View>
-            <View style={s.chatFooter}><Text style={s.chatFooterText}>{online?'Araştırma açık · bulgular yanıtın içinde':'Sohbet geçmişi cihazında saklanır'}</Text><Pressable onPress={()=>setVoice(v=>!v)}><Text style={s.chatFooterAction}>SES {voice?'AÇIK':'KAPALI'}</Text></Pressable></View>
-          </View>
+
         </>}
         {tab === 'APPS' && <>
           <Text style={s.section}>UYGULAMALAR & İZİNLER</Text>
@@ -510,17 +571,55 @@ function AppShell() {
           <View style={s.modeNote}><Text style={s.actionTitle}>ULTRON UYANDIRMA MOTORU</Text><Text style={s.noteText2}>{voiceStatus}</Text><Text style={s.noteText}>Türkçe ses modeli yaklaşık 35 MB. İlk kurulumda indirilir; sonrasında tanıma cihazda ve internetsiz çalışır. Dinleme yalnızca sen açtığında başlar ve sürekli bildirim gösterir.</Text></View>
           {!voskInstalled && <Pressable style={s.primary} onPress={installVosk} disabled={voskBusy}><Text style={s.primaryText}>{voskBusy?'MODEL İNDİRİLİYOR…':'TÜRKÇE VOSK MODELİNİ İNDİR · ~48 MB'}</Text></Pressable>}
           {voskInstalled && <Pressable style={wakeListening?s.dangerButton:s.primary} onPress={toggleWakeWord}><Text style={wakeListening?s.outlineText:s.primaryText}>{wakeListening?'ULTRON UYANDIRMAYI KAPAT':'“ULTRON” UYANDIRMA KELİMESİNİ AÇ'}</Text></Pressable>}
-          <Text style={s.groupTitle}>BİLDİRİM OKUMA · TÜM UYGULAMALAR</Text>
+          <Text style={s.groupTitle}>SEÇİCİ BİLDİRİM OKUMA</Text>
           <View style={s.modeNote}>
             <Text style={s.actionTitle}>ULTRON BİLDİRİM ASİSTANI</Text>
             <Text style={s.noteText2}>{notificationAccess ? 'Android bildirim erişimi açık' : 'Android bildirim erişimi henüz verilmedi'}</Text>
-            <Text style={s.noteText}>Bu izin, cihazdaki uygulamalardan gelen bildirimlerin içeriğini ULTRON’un görmesine imkân verir. İçerik cihazda anlık işlenir; ULTRON tarafından kalıcı olarak kaydedilmez veya sunucuya gönderilmez. Hassas doğrulama ve güvenlik kodlarını sesli okumaz. Ekran kilitliyken bildirimleri seslendirmez. İzni Android ayarlarından istediğin zaman kapatabilirsin.</Text>
+            <Text style={s.noteText}>ULTRON seçtiğin Instagram DM’lerini, WhatsApp sohbetlerini ve gelen aramaları sana kısa bir dille özetler; mesajları kelimesi kelimesine okumaz. Bildirim içeriği cihazda anlık işlenir; kalıcı olarak kaydedilmez veya sunucuya gönderilmez. Hassas doğrulama ve güvenlik kodları seslendirilmez; ekran kilitliyken özetleme yapılmaz.</Text>
             <Text style={s.noteText2}>Son alınan bildirim: {lastNotificationText}</Text>
           </View>
           <Pressable style={s.primary} onPress={() => UltronVoice.openNotificationAccessSettings().catch(() => Alert.alert('Ayarlar açılamadı', 'Android bildirim erişimi ayarları açılamadı.'))}>
             <Text style={s.primaryText}>{notificationAccess ? 'BİLDİRİM ERİŞİMİNİ YÖNET' : 'BİLDİRİM ERİŞİMİNE İZİN VER'}</Text>
           </Pressable>
-          <Action title="BİLDİRİMLERİ SESLİ OKU" sub={readNotificationsAloud ? 'Açık · ekran kilidi açıkken' : 'Kapalı'} onPress={() => {
+          <Text style={s.groupTitle}>WHATSAPP’TA SESLİ OKUNACAK SOHBETLER</Text>
+          <Text style={s.noteText2}>Sohbetler, WhatsApp’tan en az bir bildirim geldikten sonra burada görünür. Seçmediğin sohbetler özetlenmez.</Text>
+          {whatsAppChatCandidates.length === 0
+            ? <View style={s.modeNote}><Text style={s.noteText2}>Henüz WhatsApp sohbeti algılanmadı. Bir sohbetten bildirim geldiğinde burada listelenecek.</Text></View>
+            : whatsAppChatCandidates.map(chat => {
+              const selected = selectedWhatsAppChats.includes(chat);
+              return <Pressable key={chat} style={s.noteCard} onPress={() => {
+                const next = selected ? selectedWhatsAppChats.filter(item => item !== chat) : [...selectedWhatsAppChats, chat];
+                setSelectedWhatsAppChats(next);
+                UltronVoice.setSelectedWhatsAppChats(next).catch(() => {
+                  setSelectedWhatsAppChats(selectedWhatsAppChats);
+                  Alert.alert("Ayar kaydedilemedi", "WhatsApp sohbet seçimi kaydedilemedi.");
+                });
+              }}>
+                <Text style={{color:selected?red:"#777d87",fontSize:18,width:24}}>{selected?"☑":"□"}</Text>
+                <Text style={s.actionTitle}>{chat}</Text>
+                <Text style={[s.noteText2,{marginLeft:"auto"}]}>{selected?"OKUNACAK":"KAPALI"}</Text>
+              </Pressable>;
+            })}
+          <Text style={s.groupTitle}>INSTAGRAM’DA SESLİ OKUNACAK DM’LER</Text>
+          <Text style={s.noteText2}>Instagram DM gönderenleri, bildirimleri geldikçe burada listelenir. Yalnızca seçtiğin kişilerden gelen mesajlar özetlenir.</Text>
+          {instagramDmCandidates.length === 0
+            ? <View style={s.modeNote}><Text style={s.noteText2}>Henüz Instagram DM bildirimi algılanmadı. Bir DM bildirimi geldiğinde gönderen burada listelenecek.</Text></View>
+            : instagramDmCandidates.map(chat => {
+              const selected = selectedInstagramDms.includes(chat);
+              return <Pressable key={chat} style={s.noteCard} onPress={() => {
+                const next = selected ? selectedInstagramDms.filter(item => item !== chat) : [...selectedInstagramDms, chat];
+                setSelectedInstagramDms(next);
+                UltronVoice.setSelectedInstagramDms(next).catch(() => {
+                  setSelectedInstagramDms(selectedInstagramDms);
+                  Alert.alert('Ayar kaydedilemedi', 'Instagram DM seçimi kaydedilemedi.');
+                });
+              }}>
+                <Text style={{color:selected?red:"#777d87",fontSize:18,width:24}}>{selected?"☑":"□"}</Text>
+                <Text style={s.actionTitle}>{chat}</Text>
+                <Text style={[s.noteText2,{marginLeft:"auto"}]}>{selected?"OKUNACAK":"KAPALI"}</Text>
+              </Pressable>;
+            })}
+          <Action title="BİLDİRİM ÖZETİ" sub={readNotificationsAloud ? 'Açık · yalnızca izin verilen bildirimler' : 'Kapalı'} onPress={() => {
             const next = !readNotificationsAloud;
             setReadNotificationsAloud(next);
             UltronVoice.setNotificationReadAloud(next).catch(() => {
@@ -531,10 +630,9 @@ function AppShell() {
           <Text style={s.groupTitle}>ANA EKRAN GÖRÜNÜMÜ</Text>
           <View style={s.settingChoices}>{([['HOLOGRAM','Boydan hologram'],['FACE','Robotik yüz'],['CORE','Enerji çekirdeği']] as const).map(([mode,label])=><Pressable key={mode} onPress={()=>setVisual(mode)} style={[s.settingChoice,visual===mode&&s.settingChoiceActive]}><Text style={[s.settingChoiceText,visual===mode&&s.settingChoiceTextActive]}>{label}</Text></Pressable>)}</View>
           <Action title="AÇILIŞ ANİMASYONU" sub={introEnabled?'Yaklaşık 2 saniyelik mekanik açılış açık':'Açılış animasyonu kapalı'} onPress={()=>setIntroEnabled(v=>!v)}/>
-          <View style={s.modeNote}><Text style={s.actionTitle}>ULTRON SES PROFİLİ</Text><Text style={s.noteText2}>{voiceLabel}</Text><Text style={s.noteText}>Türkçe sesler arasından mümkünse cihazda çalışan ve erkek olarak etiketlenmiş ses seçilir. Daha tok bir ton için konuşma perdesi düşürülür. Sesin gerçek karakteri Android motoruna bağlıdır.</Text></View>
-          <Action title="ULTRON SESLENDİRME" sub={voice?'Ses açık · tok profil':'Ses kapalı'} onPress={()=>setVoice(v=>!v)}/>
+          <View style={s.modeNote}><Text style={s.actionTitle}>ULTRON SES PROFİLİ</Text><Text style={s.noteText2}>{voiceLabel}</Text><Text style={s.noteText}>ULTRON her yanıtı sohbet ekranında yazılı gösterir. Bu ayar yalnızca yazılı yanıtın ayrıca seslendirilip seslendirilmediğini belirler. Türkçe sesin karakteri Android motoruna bağlıdır.</Text></View>
+          <Action title="ULTRON SESLENDİRME" sub={voice?'Açık · yazılı yanıt + ses':'Kapalı · yalnızca yazılı yanıt'} onPress={toggleVoice}/>
           <Pressable style={s.primary} onPress={()=>speak('Sistemler çevrimiçi. Komutunu bekliyorum.')}><Text style={s.primaryText}>ULTRON SESİNİ DİNLE</Text></Pressable>
-          <Action title="İNTERNET ARAŞTIRMASI" sub={online?'Açık':'Kapalı'} onPress={()=>setOnline(v=>!v)}/>
           <Text style={s.groupTitle}>YEREL YAPAY ZEKÂ · CİHAZ ÜZERİNDE</Text>
           <View style={s.modeNote}>
             <Text style={s.actionTitle}>{MODEL.name}</Text>
@@ -544,15 +642,23 @@ function AppShell() {
           </View>
           {!modelInstalled && <Pressable style={s.primary} onPress={installModel} disabled={modelBusy}><Text style={s.primaryText}>{modelBusy?'İNDİRİLİYOR…':'QWEN MODELİNİ İNDİR · 542 MB'}</Text></Pressable>}
           {modelInstalled && !localModelReady && <Pressable style={s.primary} onPress={activateModel} disabled={modelBusy}><Text style={s.primaryText}>{modelBusy?'YÜKLENİYOR…':'MODELİ BELLEĞE YÜKLE'}</Text></Pressable>}
-          {localModelReady && <View style={s.modeNote}><Text style={s.role}>YEREL MOTOR AKTİF</Text><Text style={s.message}>Yanıtlar telefonunda üretiliyor. İnternet araştırması kapalıyken bağlantı gerekmez.</Text><Pressable onPress={async()=>{await unloadLocalModel();setLocalModelReady(false);setModelStatus('Model bellekten çıkarıldı.');}}><Text style={s.delete}>MODELİ BELLEKTEN ÇIKAR</Text></Pressable></View>}
+          {localModelReady && <View style={s.modeNote}><Text style={s.role}>YEREL MOTOR AKTİF</Text><Text style={s.message}>Yanıtlar telefonunda üretiliyor. Araştırma gerektirmeyen sohbetler çevrimdışı kalır; araştırma komutlarında bağlantı otomatik kontrol edilir.</Text><Pressable onPress={async()=>{await unloadLocalModel();setLocalModelReady(false);setModelStatus('Model bellekten çıkarıldı.');}}><Text style={s.delete}>MODELİ BELLEKTEN ÇIKAR</Text></Pressable></View>}
           {modelInstalled && <Pressable style={s.dangerButton} onPress={removeModel}><Text style={s.outlineText}>MODEL DOSYASINI SİL</Text></Pressable>}
-          <Text style={s.noteText}>{ULTRON_PERSONALITY.description}{'\n\n'}İnternet araştırması, görünüm ve ses tercihleri otomatik kaydedilir. Model indirildikten sonra uçak modunda da çalışabilir. Vosk tabanlı Türkçe çevrimdışı uyandırma ve komut tanıma ayarlardan açılabilir. Uygulama ekranı arka planda gizlice izlemez.</Text>
+          <Text style={s.noteText}>{ULTRON_PERSONALITY.description}{'\n\n'}Araştırma modu daima hazırdır; yalnızca araştırma isteği algılandığında bağlantı denenir. Görünüm ve ses tercihleri otomatik kaydedilir. Model indirildikten sonra uçak modunda da çalışabilir. Vosk tabanlı Türkçe çevrimdışı uyandırma ve komut tanıma ayarlardan açılabilir. Uygulama ekranı arka planda gizlice izlemez.</Text>
         </>}
       </ScrollView>
+      {tab === 'CHAT' && <View style={s.chatControls}>
+        <View style={s.composerRow}>
+          <TextInput value={prompt} onChangeText={setPrompt} placeholder={dictating ? 'Dinliyorum…' : "ULTRON'a mesaj yaz..."} placeholderTextColor={muted} style={s.composerInput} multiline/>
+          <Pressable accessibilityLabel={dictating ? 'Ses tanımayı durdur' : 'Konuşmayı metne çevir'} style={[s.micButton,dictating&&s.micButtonActive]} onPress={() => { void toggleDictation(); }}><Text style={s.micButtonText}>{dictating?'■':'🎙'}</Text></Pressable>
+          <Pressable style={[s.sendButton,busy&&{opacity:0.55}]} onPress={() => { void send(); }} disabled={busy}><Text style={s.sendButtonText}>{busy?'…':'➤'}</Text></Pressable>
+        </View>
+        <View style={s.chatFooter}><Text style={s.chatFooterText}>{dictating?'Dinliyorum; metni göndermeden önce düzenleyebilirsin.':'Araştırma komutlarında bağlantı otomatik kontrol edilir'}</Text><Pressable onPress={toggleVoice}><Text style={s.chatFooterAction}>SESLENDİRME {voice?'AÇIK':'KAPALI'}</Text></Pressable></View>
+      </View>}
     </KeyboardAvoidingView>
-    <View style={[s.nav,{paddingBottom:Math.max(insets.bottom,8)}]}>
+    {!keyboardVisible && <View style={[s.nav,{paddingBottom:Math.max(insets.bottom,8)}]}>
       {([['CORE','⌂','ÇEKİRDEK'],['CHAT','◉','SOHBET'],['APPS','⛓','BAĞLANTILAR'],['MEMORY','◈','HAFIZA'],['SETTINGS','⚙','AYAR']] as [Tab,string,string][]).map(([id,glyph,label])=><Pressable key={id} onPress={()=>setTab(id)} style={s.navItem}><Text style={[s.navIcon,tab===id&&{color:red}]}>{glyph}</Text><Text style={[s.navText,tab===id&&{color:red}]}>{label}</Text><View style={[s.navLine,tab===id&&{backgroundColor:red}]}/></Pressable>)}
-    </View>
+    </View>}
     {introVisible && <Animated.View pointerEvents="none" style={[s.introOverlay,{opacity:introProgress.interpolate({inputRange:[0,0.82,1],outputRange:[1,1,0]})}]}>
       <Text style={s.introKicker}>INITIALIZING SYSTEM</Text>
       <View style={s.introAssembly}>
@@ -592,15 +698,14 @@ function UltronHologram({speaking,pulse}:{speaking:boolean;pulse:Animated.Value}
       <View style={[s.holoArm,s.holoArmLeft]}/><View style={[s.holoArm,s.holoArmRight]}/><View style={s.holoWaist}/>
       <View style={s.holoLegs}><View style={s.holoLeg}/><View style={s.holoLeg}/></View>
     </Animated.View>
-    <Text style={s.holoLabel}>ULTRON HOLOGRAM · DOKUN VE DÖNDÜR</Text>
   </View>;
 }
 function HudPanel({title,value,detail}:{title:string;value:string;detail:string}) { return <View style={s.hudPanel}><Text style={s.hudPanelTitle}>{title}</Text><Text style={s.hudPanelValue}>{value}</Text><Text style={s.hudPanelDetail}>{detail}</Text></View>; }
-function UltronFace({pulse,speaking}:{pulse:Animated.Value;speaking:boolean}) { return <View style={s.faceStage}><Animated.View style={[s.facePlate,{transform:[{scale:pulse}]}]}><View style={s.faceCrown}/><View style={s.faceEyeRow}><View style={s.faceEye}/><View style={s.faceEye}/></View><View style={s.faceNose}/><View style={s.faceMouth}/><View style={s.faceJaw}/></Animated.View></View>; }
+function UltronFace({pulse,speaking}:{pulse:Animated.Value;speaking:boolean}) { const faceUri = Image.resolveAssetSource(require('./assets/ultron-face.svg')).uri; return <View style={s.faceStage}><Animated.View style={{transform:[{scale:pulse}]}}><SvgUri uri={faceUri} width={292} height={292}/></Animated.View></View>; }
 function Action({title,sub,onPress}:{title:string;sub:string;onPress:()=>void}) { return <Pressable onPress={onPress} style={s.action}><Text style={s.actionTitle}>{title}</Text><Text style={s.actionSub}>{sub}</Text></Pressable>; }
 function Metric({label,value}:{label:string;value:string}) { return <View style={s.metric}><Text style={s.metricValue}>{value}</Text><Text style={s.metricLabel}>{label}</Text></View>; }
 const s=StyleSheet.create({
  root:{flex:1,backgroundColor:'#000000'},
- hudHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',padding:14,borderWidth:1,borderColor:'#7a1118',backgroundColor:'#090303',borderRadius:8},hudBrand:{fontSize:25,fontWeight:'900',letterSpacing:5,color:'#e6e8ec',textShadowColor:red,textShadowRadius:12},hudStatus:{color:'#ff303b',fontSize:9,letterSpacing:1.6,marginTop:4},hudClock:{alignItems:'flex-end'},hudTime:{color:'#f3f3f5',fontSize:22,fontWeight:'300'},hudDate:{color:muted,fontSize:9,letterSpacing:1,marginTop:2},hudStage:{height:370,alignItems:'center',justifyContent:'center',overflow:'hidden',backgroundColor:'#050101',borderWidth:1,borderColor:'#3b080d',borderRadius:10},hudRing:{position:'absolute',width:290,height:290,borderRadius:150,borderWidth:1,borderColor:'#8d111a',opacity:0.55},hudRingInner:{position:'absolute',width:220,height:220,borderRadius:120,borderWidth:1,borderColor:'#4c0b11',opacity:0.75},hudStageLabel:{position:'absolute',bottom:10,color:'#ff3945',fontSize:8,letterSpacing:2},hudGrid:{flexDirection:'row',flexWrap:'wrap',gap:8},hudPanel:{width:'48%',flexGrow:1,minHeight:78,padding:11,backgroundColor:'#080404',borderWidth:1,borderColor:'#651018',borderRadius:6},hudPanelTitle:{color:'#ff3945',fontSize:8,letterSpacing:1.5},hudPanelValue:{color:'#f1f1f3',fontSize:16,fontWeight:'800',marginTop:7},hudPanelDetail:{color:muted,fontSize:9,marginTop:4},voiceDock:{flexDirection:'row',alignItems:'center',gap:12,padding:13,borderWidth:1,borderColor:'#a01822',backgroundColor:'#100305',borderRadius:8},micDisc:{width:46,height:46,borderRadius:24,borderWidth:1,borderColor:red,alignItems:'center',justifyContent:'center',backgroundColor:'#260307'},micGlyph:{fontSize:25,color:'#ff3540'},voiceTitle:{color:'#f4f4f5',fontSize:12,fontWeight:'800',letterSpacing:1},voiceSub:{color:muted,fontSize:9,marginTop:4},voiceArrow:{color:red,fontSize:28},coreReactor:{width:190,height:190,borderRadius:100,borderWidth:2,borderColor:red,backgroundColor:'#160204',alignItems:'center',justifyContent:'center',shadowColor:red,shadowOpacity:1,shadowRadius:26},coreGlyph:{color:'#ff3945',fontSize:76},coreCaption:{color:'#ff3945',fontSize:8,letterSpacing:1.5},faceStage:{width:190,height:260,alignItems:'center',justifyContent:'center'},facePlate:{width:154,height:190,backgroundColor:'#140306',borderWidth:2,borderColor:'#e31b2b',borderTopLeftRadius:62,borderTopRightRadius:62,borderBottomLeftRadius:44,borderBottomRightRadius:44,alignItems:'center',justifyContent:'center',shadowColor:red,shadowOpacity:1,shadowRadius:20},faceCrown:{position:'absolute',top:-12,width:90,height:32,backgroundColor:'#27070b',borderWidth:1,borderColor:'#f22b39',transform:[{rotate:'0deg'}]},faceEyeRow:{flexDirection:'row',gap:28,marginTop:12},faceEye:{width:30,height:7,backgroundColor:'#ff1c2c',transform:[{skewX:'-18deg'}],shadowColor:red,shadowOpacity:1,shadowRadius:10},faceNose:{width:22,height:34,borderLeftWidth:2,borderRightWidth:2,borderColor:'#a91c28',marginTop:12},faceMouth:{width:54,height:12,borderBottomWidth:3,borderColor:'#e31b2b',marginTop:8},faceJaw:{position:'absolute',bottom:16,width:92,height:25,borderBottomWidth:2,borderColor:'#e31b2b',borderRadius:22},chatTopLine:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingBottom:12,borderBottomWidth:1,borderColor:'#351016'},chatTitle:{color:'#f1f2f4',fontSize:23,fontWeight:'900',letterSpacing:4},chatSubtitle:{color:muted,fontSize:8,letterSpacing:1,marginTop:4},researchToggle:{borderWidth:1,borderColor:'#5d1219',borderRadius:18,paddingVertical:8,paddingHorizontal:12},researchToggleText:{color:'#ff3945',fontSize:9,fontWeight:'800'},chatHistoryPanel:{flex:1,minHeight:280,backgroundColor:'#050505',borderWidth:1,borderColor:'#291014',borderRadius:10,padding:10},chatWelcome:{flex:1,minHeight:260,alignItems:'center',justifyContent:'center'},chatWelcomeMark:{color:'#ff1b2b',fontSize:58,fontWeight:'900',textShadowColor:red,textShadowRadius:20},chatWelcomeTitle:{color:'#f0f1f3',fontSize:13,fontWeight:'800',letterSpacing:2,marginTop:12},chatWelcomeText:{color:muted,fontSize:12,marginTop:8},chatControls:{paddingTop:8,backgroundColor:'#000000'},chatFooter:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingHorizontal:4,paddingTop:7},chatFooterText:{color:'#777d87',fontSize:8},chatFooterAction:{color:'#ff3945',fontSize:8,fontWeight:'800',letterSpacing:1},inlineSources:{borderTopWidth:1,borderColor:'#4a1118',marginTop:10,paddingTop:8,gap:6},inlineSourceHeading:{color:'#ff3945',fontSize:8,letterSpacing:1.3},inlineSourceText:{color:'#e4a0a5',fontSize:10},thinking:{color:'#aeb4bd',fontSize:11,fontStyle:'italic'},
- holoStage:{width:'100%',height:340,alignItems:'center',justifyContent:'center',marginVertical:4,overflow:'hidden'},holoHalo:{position:'absolute',width:214,height:214,borderRadius:110,borderWidth:1,borderColor:'#550000',backgroundColor:'#080000',opacity:0.75},holoFloor:{position:'absolute',bottom:22,width:170,height:2,backgroundColor:'#FF0000',opacity:0.7,shadowColor:red,shadowOpacity:1,shadowRadius:14},holoFigure:{width:142,height:286,alignItems:'center',justifyContent:'flex-start',shadowColor:red,shadowOpacity:0.9,shadowRadius:22},holoHead:{width:56,height:64,borderWidth:2,borderColor:'#FF0000',borderTopLeftRadius:18,borderTopRightRadius:18,borderBottomLeftRadius:12,borderBottomRightRadius:12,backgroundColor:'#240000',alignItems:'center',paddingTop:17,shadowColor:red,shadowOpacity:1,shadowRadius:12},holoBrow:{position:'absolute',top:11,width:34,height:2,backgroundColor:'#FF0000'},holoEyes:{flexDirection:'row',gap:9},holoEye:{width:8,height:3,backgroundColor:'#FF0000',shadowColor:red,shadowOpacity:1,shadowRadius:6},holoJaw:{position:'absolute',bottom:7,width:25,height:7,borderBottomWidth:2,borderColor:'#FF0000'},holoNeck:{width:17,height:12,backgroundColor:'#550000',borderLeftWidth:1,borderRightWidth:1,borderColor:'#FF0000'},holoShoulders:{width:126,height:29,backgroundColor:'#330000',borderWidth:1,borderColor:'#FF0000',borderTopLeftRadius:22,borderTopRightRadius:22,marginTop:-1},holoChest:{width:82,height:88,backgroundColor:'#240000',borderWidth:1,borderColor:'#FF0000',alignItems:'center',justifyContent:'space-evenly',marginTop:-2},holoChestLine:{width:42,height:2,backgroundColor:'#FF0000',opacity:0.8},holoChestCore:{width:22,height:22,borderRadius:12,borderWidth:2,borderColor:'#FF0000',backgroundColor:'#FF0000',shadowColor:red,shadowOpacity:1,shadowRadius:12},holoArm:{position:'absolute',top:108,width:16,height:88,backgroundColor:'#440000',borderWidth:1,borderColor:'#FF0000',borderRadius:9},holoArmLeft:{left:0,transform:[{rotate:'12deg'}]},holoArmRight:{right:0,transform:[{rotate:'-12deg'}]},holoWaist:{width:62,height:26,backgroundColor:'#330000',borderWidth:1,borderColor:'#FF0000',marginTop:-1},holoLegs:{width:68,height:70,flexDirection:'row',justifyContent:'space-between'},holoLeg:{width:22,height:55,backgroundColor:'#330000',borderWidth:1,borderColor:'#FF0000',borderBottomLeftRadius:7,borderBottomRightRadius:7},holoLabel:{position:'absolute',bottom:0,color:'#FF0000',fontSize:8,letterSpacing:1.4},visualPicker:{flexDirection:'row',flexWrap:'wrap',justifyContent:'center',gap:6,marginTop:2},visualOption:{paddingVertical:8,paddingHorizontal:10,borderRadius:20,borderWidth:1,borderColor:'#4b252c',backgroundColor:'#0B0B0B'},visualOptionActive:{backgroundColor:'#240000',borderColor:'#FF0000'},visualOptionText:{color:muted,fontSize:8,letterSpacing:0.7},visualOptionTextActive:{color:'#FF0000',fontWeight:'800'},settingChoices:{flexDirection:'row',flexWrap:'wrap',gap:8},settingChoice:{borderWidth:1,borderColor:'#222222',borderRadius:8,padding:12,backgroundColor:'#0B0B0B'},settingChoiceActive:{borderColor:'#FF0000',backgroundColor:'#1A0000'},settingChoiceText:{color:muted,fontSize:11},settingChoiceTextActive:{color:'#FF0000',fontWeight:'800'},introOverlay:{position:'absolute',top:0,left:0,right:0,bottom:0,zIndex:99,elevation:99,backgroundColor:'#000000',alignItems:'center',justifyContent:'center'},introKicker:{color:'#d34a55',fontSize:9,letterSpacing:3,marginBottom:28},introAssembly:{width:180,height:180,alignItems:'center',justifyContent:'center'},introPlate:{position:'absolute',backgroundColor:'#FF0000',borderWidth:1,borderColor:'#FF0000',shadowColor:red,shadowOpacity:0.8,shadowRadius:10},introPlateTop:{width:104,height:12,top:22},introPlateBottom:{width:104,height:12,bottom:22},introPlateLeft:{width:12,height:100,left:24},introPlateRight:{width:12,height:100,right:24},introCore:{width:68,height:68,borderRadius:36,borderWidth:2,borderColor:'#ff5663',backgroundColor:'#330000',alignItems:'center',justifyContent:'center',shadowColor:red,shadowOpacity:1,shadowRadius:22},introCoreText:{color:'#ffb0b5',fontSize:34,fontWeight:'900'},introLogo:{color:'#f3f3f5',fontSize:26,fontWeight:'900',letterSpacing:8,marginTop:28},introReady:{color:'#FF0000',fontSize:9,letterSpacing:4,marginTop:10},top:{paddingHorizontal:20,paddingTop:10,paddingBottom:12,borderBottomWidth:1,borderColor:'#1A1A1A',flexDirection:'row',justifyContent:'space-between',alignItems:'center'},kicker:{fontSize:9,letterSpacing:2,color:muted},logo:{fontSize:27,fontWeight:'900',letterSpacing:4,color:'#f0f1f3'},status:{flexDirection:'row',alignItems:'center',gap:7},dot:{width:7,height:7,borderRadius:7,backgroundColor:red},statusText:{fontSize:8,letterSpacing:1,color:muted},body:{padding:16,gap:12},hero:{alignItems:'center',paddingVertical:18,paddingHorizontal:14,borderWidth:1,borderColor:'#1A1A1A',backgroundColor:'#090909',borderRadius:18},overline:{fontSize:9,letterSpacing:2,color:red},orb:{width:196,height:196,borderRadius:100,borderWidth:1,borderColor:'#550000',marginVertical:18,alignItems:'center',justifyContent:'center',backgroundColor:'#080000'},orbInner:{width:158,height:158,borderRadius:80,borderWidth:2,borderColor:'#FF0000',alignItems:'center',justifyContent:'center',backgroundColor:'#100000'},face:{fontSize:43,color:'#cbd0d7',fontWeight:'900'},core:{fontSize:70,color:red},eye:{color:red,fontSize:13,letterSpacing:2,marginTop:8},heroTitle:{fontSize:18,color:'#f2f3f4',fontWeight:'800',letterSpacing:3},sub:{color:muted,fontSize:12,lineHeight:19,textAlign:'center',marginTop:6,marginBottom:4},outline:{borderColor:'#550000',borderWidth:1,padding:12,borderRadius:8,marginTop:12},outlineText:{color:'#FF0000',fontSize:10,letterSpacing:1,textAlign:'center'},grid:{flexDirection:'row',flexWrap:'wrap',gap:10,marginTop:4},action:{width:'47%',flexGrow:1,minHeight:76,backgroundColor:'#0B0B0B',borderWidth:1,borderColor:'#1A1A1A',borderRadius:10,padding:13,justifyContent:'center'},actionTitle:{color:'#e8e9eb',fontWeight:'800',fontSize:11,letterSpacing:1},actionSub:{color:muted,fontSize:10,marginTop:6,lineHeight:15},section:{color:'#f1f2f4',fontSize:18,fontWeight:'800',letterSpacing:2,marginTop:6},groupTitle:{color:'#FF0000',fontSize:10,fontWeight:'800',letterSpacing:1.5,marginTop:18,marginBottom:4},chatBox:{height:390,minHeight:170,backgroundColor:'#090909',borderWidth:1,borderColor:'#1A1A1A',borderRadius:12,padding:10,marginTop:12},chatHistory:{flex:1},chatHistoryContent:{gap:10,paddingBottom:4},bubble:{padding:11,borderRadius:9,borderWidth:1,borderColor:'#222222'},userBubble:{backgroundColor:'#101010',alignSelf:'flex-end',maxWidth:'92%'},botBubble:{backgroundColor:'#111821',alignSelf:'flex-start',maxWidth:'96%'},role:{color:red,fontSize:9,letterSpacing:1,marginBottom:5},message:{color:'#e5e7eb',fontSize:12,lineHeight:18},input:{backgroundColor:'#0B0B0B',borderColor:'#222222',borderWidth:1,borderRadius:9,color:'white',padding:12,minHeight:48,marginTop:10},composerRow:{flexDirection:'row',alignItems:'flex-end',gap:8,marginTop:10},composerInput:{flex:1,backgroundColor:'#0B0B0B',borderColor:'#222222',borderWidth:1,borderRadius:12,color:'white',paddingHorizontal:14,paddingVertical:11,minHeight:48,maxHeight:120},sendButton:{width:48,height:48,borderRadius:24,backgroundColor:'#FF0000',alignItems:'center',justifyContent:'center'},sendButtonText:{color:'#FFFFFF',fontSize:23,fontWeight:'900',marginTop:-2},primary:{backgroundColor:'#a91f2a',padding:14,borderRadius:8,alignItems:'center',marginTop:8},primaryText:{color:'white',fontWeight:'900',letterSpacing:2},metricRow:{flexDirection:'row',gap:10,marginTop:14},metric:{flex:1,backgroundColor:'#0B0B0B',padding:14,borderRadius:10,borderWidth:1,borderColor:'#1A1A1A'},metricValue:{color:red,fontSize:28,fontWeight:'900'},metricLabel:{color:muted,fontSize:9,letterSpacing:1,marginTop:4},noteCard:{backgroundColor:'#0B0B0B',padding:12,borderRadius:9,borderWidth:1,borderColor:'#1A1A1A',marginTop:7,flexDirection:'row',alignItems:'center',gap:8},delete:{color:'#FF0000',fontSize:9,fontWeight:'800'},dangerButton:{borderWidth:1,borderColor:'#550000',padding:12,borderRadius:8,marginTop:20},noteText:{color:muted,fontSize:11,lineHeight:19,marginTop:16},sources:{marginTop:12,padding:12,backgroundColor:'#090909',borderWidth:1,borderColor:'#1A1A1A',borderRadius:9,gap:10},sourceTitle:{color:'#FF0000',fontSize:12,fontWeight:'700',marginTop:5},sourceUrl:{color:muted,fontSize:9,marginTop:3},nav:{flexDirection:'row',borderTopWidth:1,borderColor:'#1A1A1A',backgroundColor:'#000000',paddingTop:10},navItem:{flex:1,alignItems:'center',gap:3,paddingHorizontal:2},navIcon:{fontSize:18,lineHeight:22,color:muted},navText:{fontSize:8,letterSpacing:0.6,color:muted,fontWeight:'700'},navLine:{height:2,width:24,backgroundColor:'transparent'},infoCard:{backgroundColor:'#0B0B0B',padding:14,borderRadius:10,borderWidth:1,borderColor:'#1A1A1A',marginTop:8},link:{color:'#FF0000',fontSize:10,fontWeight:'800',marginTop:10},modeButton:{borderWidth:1,borderColor:'#550000',borderRadius:8,padding:11,marginTop:12,alignItems:'center'},modeActive:{backgroundColor:'#1A0000'},modeNote:{backgroundColor:'#0B0B0B',borderWidth:1,borderColor:'#1A1A1A',borderRadius:9,padding:12,marginTop:8},noteText2:{color:muted,fontSize:11,lineHeight:18}
+ hudHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',padding:14,borderWidth:1,borderColor:'#7a1118',backgroundColor:'#090303',borderRadius:8},hudBrand:{fontSize:25,fontWeight:'900',letterSpacing:5,color:'#e6e8ec',textShadowColor:red,textShadowRadius:12},hudStatus:{color:'#ff303b',fontSize:9,letterSpacing:1.6,marginTop:4},hudClock:{alignItems:'flex-end'},hudTime:{color:'#f3f3f5',fontSize:22,fontWeight:'300'},hudDate:{color:muted,fontSize:9,letterSpacing:1,marginTop:2},hudStage:{height:370,alignItems:'center',justifyContent:'center',overflow:'hidden',backgroundColor:'#050101',borderWidth:1,borderColor:'#3b080d',borderRadius:10},hudRing:{position:'absolute',width:290,height:290,borderRadius:150,backgroundColor:'#310006',borderWidth:1,borderColor:'#65000d',opacity:0.42},hudRingInner:{position:'absolute',width:220,height:220,borderRadius:120,backgroundColor:'#4a0008',borderWidth:1,borderColor:'#79000f',opacity:0.34},hudGrid:{flexDirection:'row',flexWrap:'wrap',gap:8},hudPanel:{width:'48%',flexGrow:1,minHeight:78,padding:11,backgroundColor:'#080404',borderWidth:1,borderColor:'#651018',borderRadius:6},hudPanelTitle:{color:'#ff3945',fontSize:8,letterSpacing:1.5},hudPanelValue:{color:'#f1f1f3',fontSize:16,fontWeight:'800',marginTop:7},hudPanelDetail:{color:muted,fontSize:9,marginTop:4},voiceDock:{flexDirection:'row',alignItems:'center',gap:12,padding:13,borderWidth:1,borderColor:'#a01822',backgroundColor:'#100305',borderRadius:8},micDisc:{width:46,height:46,borderRadius:24,borderWidth:1,borderColor:red,alignItems:'center',justifyContent:'center',backgroundColor:'#260307'},micGlyph:{fontSize:25,color:'#ff3540'},voiceTitle:{color:'#f4f4f5',fontSize:12,fontWeight:'800',letterSpacing:1},voiceSub:{color:muted,fontSize:9,marginTop:4},voiceArrow:{color:red,fontSize:28},coreReactor:{width:190,height:190,borderRadius:100,borderWidth:2,borderColor:red,backgroundColor:'#160204',alignItems:'center',justifyContent:'center',shadowColor:red,shadowOpacity:1,shadowRadius:26},coreGlyph:{color:'#ff3945',fontSize:76},faceStage:{width:300,height:300,alignItems:'center',justifyContent:'center'},facePlate:{width:154,height:190,backgroundColor:'#140306',borderWidth:2,borderColor:'#e31b2b',borderTopLeftRadius:62,borderTopRightRadius:62,borderBottomLeftRadius:44,borderBottomRightRadius:44,alignItems:'center',justifyContent:'center',shadowColor:red,shadowOpacity:1,shadowRadius:20},faceCrown:{position:'absolute',top:-12,width:90,height:32,backgroundColor:'#27070b',borderWidth:1,borderColor:'#f22b39',transform:[{rotate:'0deg'}]},faceEyeRow:{flexDirection:'row',gap:28,marginTop:12},faceEye:{width:30,height:7,backgroundColor:'#ff1c2c',transform:[{skewX:'-18deg'}],shadowColor:red,shadowOpacity:1,shadowRadius:10},faceNose:{width:22,height:34,borderLeftWidth:2,borderRightWidth:2,borderColor:'#a91c28',marginTop:12},faceMouth:{width:54,height:12,borderBottomWidth:3,borderColor:'#e31b2b',marginTop:8},faceJaw:{position:'absolute',bottom:16,width:92,height:25,borderBottomWidth:2,borderColor:'#e31b2b',borderRadius:22},chatTopLine:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingBottom:12,borderBottomWidth:1,borderColor:'#351016'},chatTitle:{color:'#f1f2f4',fontSize:23,fontWeight:'900',letterSpacing:4},chatSubtitle:{color:muted,fontSize:8,letterSpacing:1,marginTop:4},researchToggle:{borderWidth:1,borderColor:'#5d1219',borderRadius:18,paddingVertical:8,paddingHorizontal:12},researchToggleText:{color:'#ff3945',fontSize:9,fontWeight:'800'},chatHistoryPanel:{flex:1,minHeight:280,backgroundColor:'#050505',borderWidth:1,borderColor:'#291014',borderRadius:10,padding:10},chatWelcome:{flex:1,minHeight:260,alignItems:'center',justifyContent:'center'},chatWelcomeMark:{color:'#ff1b2b',fontSize:58,fontWeight:'900',textShadowColor:red,textShadowRadius:20},chatWelcomeTitle:{color:'#f0f1f3',fontSize:13,fontWeight:'800',letterSpacing:2,marginTop:12},chatWelcomeText:{color:muted,fontSize:12,marginTop:8},chatControls:{paddingTop:8,paddingBottom:6,paddingHorizontal:16,backgroundColor:'#000000',borderTopWidth:1,borderColor:'#291014'},chatFooter:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingHorizontal:4,paddingTop:7},chatFooterText:{color:'#777d87',fontSize:8},chatFooterAction:{color:'#ff3945',fontSize:8,fontWeight:'800',letterSpacing:1},inlineSources:{borderTopWidth:1,borderColor:'#4a1118',marginTop:10,paddingTop:8,gap:6},inlineSourceHeading:{color:'#ff3945',fontSize:8,letterSpacing:1.3},inlineSourceText:{color:'#e4a0a5',fontSize:10},thinking:{color:'#aeb4bd',fontSize:11,fontStyle:'italic'},
+ holoStage:{width:'100%',height:340,alignItems:'center',justifyContent:'center',marginVertical:4,overflow:'hidden'},holoHalo:{position:'absolute',width:214,height:214,borderRadius:110,borderWidth:1,borderColor:'#550000',backgroundColor:'#080000',opacity:0.75},holoFloor:{position:'absolute',bottom:22,width:170,height:2,backgroundColor:'#FF0000',opacity:0.7,shadowColor:red,shadowOpacity:1,shadowRadius:14},holoFigure:{width:142,height:286,alignItems:'center',justifyContent:'flex-start',shadowColor:red,shadowOpacity:0.9,shadowRadius:22},holoHead:{width:56,height:64,borderWidth:2,borderColor:'#FF0000',borderTopLeftRadius:18,borderTopRightRadius:18,borderBottomLeftRadius:12,borderBottomRightRadius:12,backgroundColor:'#240000',alignItems:'center',paddingTop:17,shadowColor:red,shadowOpacity:1,shadowRadius:12},holoBrow:{position:'absolute',top:11,width:34,height:2,backgroundColor:'#FF0000'},holoEyes:{flexDirection:'row',gap:9},holoEye:{width:8,height:3,backgroundColor:'#FF0000',shadowColor:red,shadowOpacity:1,shadowRadius:6},holoJaw:{position:'absolute',bottom:7,width:25,height:7,borderBottomWidth:2,borderColor:'#FF0000'},holoNeck:{width:17,height:12,backgroundColor:'#550000',borderLeftWidth:1,borderRightWidth:1,borderColor:'#FF0000'},holoShoulders:{width:126,height:29,backgroundColor:'#330000',borderWidth:1,borderColor:'#FF0000',borderTopLeftRadius:22,borderTopRightRadius:22,marginTop:-1},holoChest:{width:82,height:88,backgroundColor:'#240000',borderWidth:1,borderColor:'#FF0000',alignItems:'center',justifyContent:'space-evenly',marginTop:-2},holoChestLine:{width:42,height:2,backgroundColor:'#FF0000',opacity:0.8},holoChestCore:{width:22,height:22,borderRadius:12,borderWidth:2,borderColor:'#FF0000',backgroundColor:'#FF0000',shadowColor:red,shadowOpacity:1,shadowRadius:12},holoArm:{position:'absolute',top:108,width:16,height:88,backgroundColor:'#440000',borderWidth:1,borderColor:'#FF0000',borderRadius:9},holoArmLeft:{left:0,transform:[{rotate:'12deg'}]},holoArmRight:{right:0,transform:[{rotate:'-12deg'}]},holoWaist:{width:62,height:26,backgroundColor:'#330000',borderWidth:1,borderColor:'#FF0000',marginTop:-1},holoLegs:{width:68,height:70,flexDirection:'row',justifyContent:'space-between'},holoLeg:{width:22,height:55,backgroundColor:'#330000',borderWidth:1,borderColor:'#FF0000',borderBottomLeftRadius:7,borderBottomRightRadius:7},visualPicker:{flexDirection:'row',flexWrap:'wrap',justifyContent:'center',gap:6,marginTop:2},visualOption:{paddingVertical:8,paddingHorizontal:10,borderRadius:20,borderWidth:1,borderColor:'#4b252c',backgroundColor:'#0B0B0B'},visualOptionActive:{backgroundColor:'#240000',borderColor:'#FF0000'},visualOptionText:{color:muted,fontSize:8,letterSpacing:0.7},visualOptionTextActive:{color:'#FF0000',fontWeight:'800'},settingChoices:{flexDirection:'row',flexWrap:'wrap',gap:8},settingChoice:{borderWidth:1,borderColor:'#222222',borderRadius:8,padding:12,backgroundColor:'#0B0B0B'},settingChoiceActive:{borderColor:'#FF0000',backgroundColor:'#1A0000'},settingChoiceText:{color:muted,fontSize:11},settingChoiceTextActive:{color:'#FF0000',fontWeight:'800'},introOverlay:{position:'absolute',top:0,left:0,right:0,bottom:0,zIndex:99,elevation:99,backgroundColor:'#000000',alignItems:'center',justifyContent:'center'},introKicker:{color:'#d34a55',fontSize:9,letterSpacing:3,marginBottom:28},introAssembly:{width:180,height:180,alignItems:'center',justifyContent:'center'},introPlate:{position:'absolute',backgroundColor:'#FF0000',borderWidth:1,borderColor:'#FF0000',shadowColor:red,shadowOpacity:0.8,shadowRadius:10},introPlateTop:{width:104,height:12,top:22},introPlateBottom:{width:104,height:12,bottom:22},introPlateLeft:{width:12,height:100,left:24},introPlateRight:{width:12,height:100,right:24},introCore:{width:68,height:68,borderRadius:36,borderWidth:2,borderColor:'#ff5663',backgroundColor:'#330000',alignItems:'center',justifyContent:'center',shadowColor:red,shadowOpacity:1,shadowRadius:22},introCoreText:{color:'#ffb0b5',fontSize:34,fontWeight:'900'},introLogo:{color:'#f3f3f5',fontSize:26,fontWeight:'900',letterSpacing:8,marginTop:28},introReady:{color:'#FF0000',fontSize:9,letterSpacing:4,marginTop:10},top:{paddingHorizontal:20,paddingTop:10,paddingBottom:12,borderBottomWidth:1,borderColor:'#1A1A1A',flexDirection:'row',justifyContent:'space-between',alignItems:'center'},kicker:{fontSize:9,letterSpacing:2,color:muted},logo:{fontSize:27,fontWeight:'900',letterSpacing:4,color:'#f0f1f3'},status:{flexDirection:'row',alignItems:'center',gap:7},dot:{width:7,height:7,borderRadius:7,backgroundColor:red},statusText:{fontSize:8,letterSpacing:1,color:muted},body:{padding:16,gap:12},hero:{alignItems:'center',paddingVertical:18,paddingHorizontal:14,borderWidth:1,borderColor:'#1A1A1A',backgroundColor:'#090909',borderRadius:18},overline:{fontSize:9,letterSpacing:2,color:red},orb:{width:196,height:196,borderRadius:100,borderWidth:1,borderColor:'#550000',marginVertical:18,alignItems:'center',justifyContent:'center',backgroundColor:'#080000'},orbInner:{width:158,height:158,borderRadius:80,borderWidth:2,borderColor:'#FF0000',alignItems:'center',justifyContent:'center',backgroundColor:'#100000'},face:{fontSize:43,color:'#cbd0d7',fontWeight:'900'},core:{fontSize:70,color:red},eye:{color:red,fontSize:13,letterSpacing:2,marginTop:8},heroTitle:{fontSize:18,color:'#f2f3f4',fontWeight:'800',letterSpacing:3},sub:{color:muted,fontSize:12,lineHeight:19,textAlign:'center',marginTop:6,marginBottom:4},outline:{borderColor:'#550000',borderWidth:1,padding:12,borderRadius:8,marginTop:12},outlineText:{color:'#FF0000',fontSize:10,letterSpacing:1,textAlign:'center'},grid:{flexDirection:'row',flexWrap:'wrap',gap:10,marginTop:4},action:{width:'47%',flexGrow:1,minHeight:76,backgroundColor:'#0B0B0B',borderWidth:1,borderColor:'#1A1A1A',borderRadius:10,padding:13,justifyContent:'center'},actionTitle:{color:'#e8e9eb',fontWeight:'800',fontSize:11,letterSpacing:1},actionSub:{color:muted,fontSize:10,marginTop:6,lineHeight:15},section:{color:'#f1f2f4',fontSize:18,fontWeight:'800',letterSpacing:2,marginTop:6},groupTitle:{color:'#FF0000',fontSize:10,fontWeight:'800',letterSpacing:1.5,marginTop:18,marginBottom:4},chatBox:{height:390,minHeight:170,backgroundColor:'#090909',borderWidth:1,borderColor:'#1A1A1A',borderRadius:12,padding:10,marginTop:12},chatHistory:{flex:1},chatHistoryContent:{gap:10,paddingBottom:4},bubble:{padding:11,borderRadius:9,borderWidth:1,borderColor:'#222222'},userBubble:{backgroundColor:'#101010',alignSelf:'flex-end',maxWidth:'92%'},botBubble:{backgroundColor:'#111821',alignSelf:'flex-start',maxWidth:'96%'},role:{color:red,fontSize:9,letterSpacing:1,marginBottom:5},message:{color:'#e5e7eb',fontSize:12,lineHeight:18},input:{backgroundColor:'#0B0B0B',borderColor:'#222222',borderWidth:1,borderRadius:9,color:'white',padding:12,minHeight:48,marginTop:10},composerRow:{flexDirection:'row',alignItems:'flex-end',gap:8},composerInput:{flex:1,backgroundColor:'#0B0B0B',borderColor:'#222222',borderWidth:1,borderRadius:12,color:'white',paddingHorizontal:14,paddingVertical:11,minHeight:48,maxHeight:120},micButton:{width:48,height:48,borderRadius:24,borderWidth:1,borderColor:'#8b1823',backgroundColor:'#180306',alignItems:'center',justifyContent:'center'},micButtonActive:{backgroundColor:'#4a0710',borderColor:'#ff3945'},micButtonText:{color:'#ff3945',fontSize:20},sendButton:{width:48,height:48,borderRadius:24,backgroundColor:'#FF0000',alignItems:'center',justifyContent:'center'},sendButtonText:{color:'#FFFFFF',fontSize:23,fontWeight:'900',marginTop:-2},primary:{backgroundColor:'#a91f2a',padding:14,borderRadius:8,alignItems:'center',marginTop:8},primaryText:{color:'white',fontWeight:'900',letterSpacing:2},metricRow:{flexDirection:'row',gap:10,marginTop:14},metric:{flex:1,backgroundColor:'#0B0B0B',padding:14,borderRadius:10,borderWidth:1,borderColor:'#1A1A1A'},metricValue:{color:red,fontSize:28,fontWeight:'900'},metricLabel:{color:muted,fontSize:9,letterSpacing:1,marginTop:4},noteCard:{backgroundColor:'#0B0B0B',padding:12,borderRadius:9,borderWidth:1,borderColor:'#1A1A1A',marginTop:7,flexDirection:'row',alignItems:'center',gap:8},delete:{color:'#FF0000',fontSize:9,fontWeight:'800'},dangerButton:{borderWidth:1,borderColor:'#550000',padding:12,borderRadius:8,marginTop:20},noteText:{color:muted,fontSize:11,lineHeight:19,marginTop:16},sources:{marginTop:12,padding:12,backgroundColor:'#090909',borderWidth:1,borderColor:'#1A1A1A',borderRadius:9,gap:10},sourceTitle:{color:'#FF0000',fontSize:12,fontWeight:'700',marginTop:5},sourceUrl:{color:muted,fontSize:9,marginTop:3},nav:{flexDirection:'row',borderTopWidth:1,borderColor:'#1A1A1A',backgroundColor:'#000000',paddingTop:10},navItem:{flex:1,alignItems:'center',gap:3,paddingHorizontal:2},navIcon:{fontSize:18,lineHeight:22,color:muted},navText:{fontSize:8,letterSpacing:0.6,color:muted,fontWeight:'700'},navLine:{height:2,width:24,backgroundColor:'transparent'},infoCard:{backgroundColor:'#0B0B0B',padding:14,borderRadius:10,borderWidth:1,borderColor:'#1A1A1A',marginTop:8},link:{color:'#FF0000',fontSize:10,fontWeight:'800',marginTop:10},modeButton:{borderWidth:1,borderColor:'#550000',borderRadius:8,padding:11,marginTop:12,alignItems:'center'},modeActive:{backgroundColor:'#1A0000'},modeNote:{backgroundColor:'#0B0B0B',borderWidth:1,borderColor:'#1A1A1A',borderRadius:9,padding:12,marginTop:8},noteText2:{color:muted,fontSize:11,lineHeight:18}
 });

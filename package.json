@@ -24,7 +24,8 @@
     "llama.rn": "0.13.0-rc.13",
     "expo-file-system": "~19.0.21",
     "expo-contacts": "~15.0.11",
-    "expo-clipboard": "~8.0.8"
+    "expo-clipboard": "~8.0.8",
+    "react-native-svg": "15.12.1"
   },
   "devDependencies": {
     "@types/react": "~19.1.10",

@@ -24,6 +24,9 @@ function withUltronVoice(config) {
         }],
       });
     }
+    if (!manifest.queries.some((item) => item.intent?.some((intent) => intent.action?.some((action) => action.$?.['android:name'] === 'android.speech.RecognitionService')))) {
+      manifest.queries.push({ intent: [{ action: [{ $: { 'android:name': 'android.speech.RecognitionService' } }] }] });
+    }
     const app = manifest.application?.[0];
     if (app) {
       app.service = app.service || [];

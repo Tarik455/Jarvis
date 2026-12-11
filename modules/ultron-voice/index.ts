@@ -5,6 +5,8 @@ type VoiceEvents = {
   onRecognizedText: (event: { text: string }) => void;
   onVoiceStatus: (event: { status: string }) => void;
   onNotificationPosted: (event: { app: string; title: string; text: string; packageName: string }) => void;
+  onDictationResult: (event: { text: string }) => void;
+  onDictationStatus: (event: { status: string }) => void;
 };
 
 const NativeVoice = requireNativeModule('UltronVoice');
@@ -15,10 +17,21 @@ export const UltronVoice = {
   isModelInstalled: (): Promise<boolean> => NativeVoice.isModelInstalled(),
   startWakeWord: (): Promise<boolean> => NativeVoice.startWakeWord(),
   stopWakeWord: (): Promise<boolean> => NativeVoice.stopWakeWord(),
+  setWakeWordPaused: (paused: boolean): Promise<boolean> => NativeVoice.setWakeWordPaused(paused),
+  startDictation: (): Promise<boolean> => NativeVoice.startDictation(),
+  stopDictation: (): Promise<boolean> => NativeVoice.stopDictation(),
+  consumeWakeChatRequest: (): Promise<boolean> => NativeVoice.consumeWakeChatRequest(),
   hasNotificationAccess: (): Promise<boolean> => NativeVoice.hasNotificationAccess(),
   openNotificationAccessSettings: (): Promise<boolean> => NativeVoice.openNotificationAccessSettings(),
   setNotificationReadAloud: (enabled: boolean): Promise<boolean> => NativeVoice.setNotificationReadAloud(enabled),
   getNotificationReadAloud: (): Promise<boolean> => NativeVoice.getNotificationReadAloud(),
+  getInstagramDmCandidates: (): Promise<string[]> => NativeVoice.getInstagramDmCandidates(),
+  getSelectedInstagramDms: (): Promise<string[]> => NativeVoice.getSelectedInstagramDms(),
+  setSelectedInstagramDms: (chats: string[]): Promise<boolean> => NativeVoice.setSelectedInstagramDms(chats),
+  setNotificationVoiceIdentifier: (identifier: string): Promise<boolean> => NativeVoice.setNotificationVoiceIdentifier(identifier),
+  getWhatsAppChatCandidates: (): Promise<string[]> => NativeVoice.getWhatsAppChatCandidates(),
+  getSelectedWhatsAppChats: (): Promise<string[]> => NativeVoice.getSelectedWhatsAppChats(),
+  setSelectedWhatsAppChats: (chats: string[]): Promise<boolean> => NativeVoice.setSelectedWhatsAppChats(chats),
   getInstalledApps: (): Promise<{ packageName: string; label: string }[]> => NativeVoice.getInstalledApps(),
   launchApp: (packageName: string): Promise<boolean> => NativeVoice.launchApp(packageName),
   addListener: emitter.addListener.bind(emitter),

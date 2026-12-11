@@ -8,6 +8,10 @@ import android.content.IntentFilter
 import android.content.ComponentName
 import android.app.NotificationManager
 import android.provider.Settings
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.os.Bundle
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.Promise
@@ -18,9 +22,11 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.zip.ZipInputStream
+import kotlinx.coroutines.launch
 
 class UltronVoiceModule : Module() {
   private var receiver: BroadcastReceiver? = null
+  private var dictationRecognizer: SpeechRecognizer? = null
 
   companion object {
     private const val MODEL_DIR = "vosk-model-small-tr-0.3"
@@ -45,7 +51,7 @@ class UltronVoiceModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("UltronVoice")
-    Events("onWakeWord", "onRecognizedText", "onVoiceStatus", "onNotificationPosted")
+    Events("onWakeWord", "onRecognizedText", "onVoiceStatus", "onNotificationPosted", "onDictationResult", "onDictationStatus")
 
     OnCreate {
       val context = appContext.reactContext?.applicationContext ?: return@OnCreate
@@ -82,6 +88,55 @@ class UltronVoiceModule : Module() {
         receiver?.let { try { context.unregisterReceiver(it) } catch (_: Exception) {} }
       }
       receiver = null
+      dictationRecognizer?.destroy()
+      dictationRecognizer = null
+    }
+
+    AsyncFunction("startDictation") {
+      val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
+      if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) throw SecurityException("Mikrofon izni gerekli.")
+      if (!SpeechRecognizer.isRecognitionAvailable(context)) throw IllegalStateException("Cihazda konuşma tanıma servisi bulunamadı.")
+      appContext.mainQueue.launch {
+        try {
+          dictationRecognizer?.destroy()
+          val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+          dictationRecognizer = recognizer
+          recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { sendEvent("onDictationStatus", mapOf("status" to "listening")) }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onError(error: Int) { sendEvent("onDictationStatus", mapOf("status" to "error")); dictationRecognizer?.destroy(); dictationRecognizer = null }
+            override fun onResults(results: Bundle?) {
+              val recognized = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+              if (recognized.isNotBlank()) sendEvent("onDictationResult", mapOf("text" to recognized))
+              sendEvent("onDictationStatus", mapOf("status" to "stopped"))
+              dictationRecognizer?.destroy(); dictationRecognizer = null
+            }
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+          })
+          val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+          }
+          recognizer.startListening(intent)
+        } catch (error: Exception) { sendEvent("onDictationStatus", mapOf("status" to "error")); throw error }
+      }
+      true
+    }
+
+    AsyncFunction("stopDictation") {
+      appContext.mainQueue.launch {
+        dictationRecognizer?.let { recognizer -> try { recognizer.cancel() } catch (_: Exception) {}; recognizer.destroy() }
+        dictationRecognizer = null
+        sendEvent("onDictationStatus", mapOf("status" to "stopped"))
+      }
+      true
     }
 
     AsyncFunction("isModelInstalled") {
@@ -201,6 +256,71 @@ class UltronVoiceModule : Module() {
       context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE).getBoolean("read_aloud", false)
     }
 
+    AsyncFunction("getInstagramDmCandidates") {
+      val context = appContext.reactContext?.applicationContext
+      if (context == null) {
+        listOf<String>()
+      } else {
+        val preferences = context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        val stored: Set<String>? = preferences.getStringSet("instagram_dm_candidates", null)
+        stored?.toList()?.sorted() ?: listOf<String>()
+      }
+    }
+
+    AsyncFunction("getSelectedInstagramDms") {
+      val context = appContext.reactContext?.applicationContext
+      if (context == null) {
+        listOf<String>()
+      } else {
+        val preferences = context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        val stored: Set<String>? = preferences.getStringSet("instagram_selected_dms", null)
+        stored?.toList()?.sorted() ?: listOf<String>()
+      }
+    }
+
+    AsyncFunction("setSelectedInstagramDms") { chats: List<String> ->
+      val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
+      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        .edit().putStringSet("instagram_selected_dms", chats.filter { it.isNotBlank() }.toSet()).apply()
+      true
+    }
+
+    AsyncFunction("setNotificationVoiceIdentifier") { identifier: String ->
+      val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
+      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        .edit().putString("ultron_tts_voice_identifier", identifier).apply()
+      true
+    }
+
+    AsyncFunction("getWhatsAppChatCandidates") {
+      val context = appContext.reactContext?.applicationContext
+      if (context == null) {
+        listOf<String>()
+      } else {
+        val preferences = context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        val stored: Set<String>? = preferences.getStringSet("whatsapp_chat_candidates", null)
+        stored?.toList()?.sorted() ?: listOf<String>()
+      }
+    }
+
+    AsyncFunction("getSelectedWhatsAppChats") {
+      val context = appContext.reactContext?.applicationContext
+      if (context == null) {
+        listOf<String>()
+      } else {
+        val preferences = context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        val stored: Set<String>? = preferences.getStringSet("whatsapp_selected_chats", null)
+        stored?.toList()?.sorted() ?: listOf<String>()
+      }
+    }
+
+    AsyncFunction("setSelectedWhatsAppChats") { chats: List<String> ->
+      val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
+      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        .edit().putStringSet("whatsapp_selected_chats", chats.filter { it.isNotBlank() }.toSet()).apply()
+      true
+    }
+
     AsyncFunction("getInstalledApps") {
       val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction emptyList<Map<String, String>>()
       val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -242,6 +362,20 @@ class UltronVoiceModule : Module() {
       val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction false
       context.stopService(Intent(context, UltronWakeWordService::class.java))
       true
+    }
+
+    AsyncFunction("setWakeWordPaused") { paused: Boolean ->
+      val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
+      val action = if (paused) UltronWakeWordService.ACTION_PAUSE else UltronWakeWordService.ACTION_RESUME
+      context.startService(Intent(context, UltronWakeWordService::class.java).setAction(action))
+      true
+    }
+
+    AsyncFunction("consumeWakeChatRequest") {
+      val activity = appContext.currentActivity ?: return@AsyncFunction false
+      val shouldOpenChat = activity.intent?.getBooleanExtra("ultron_open_chat", false) == true
+      if (shouldOpenChat) activity.intent.removeExtra("ultron_open_chat")
+      shouldOpenChat
     }
   }
 }
