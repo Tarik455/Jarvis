@@ -14,13 +14,13 @@ internal object TurkishTextNormalizer {
       val month = m.groupValues[2].toIntOrNull() ?: return@replace m.value
       val year = m.groupValues[3].toLongOrNull() ?: return@replace m.value
       if (day !in 1..31 || month !in 1..12) m.value
-      else "\${numberToWords(day.toLong())} \${months[month]} \${numberToWords(year)}"
+      else "${numberToWords(day.toLong())} ${months[month]} ${numberToWords(year)}"
     }
     text = Regex("(?<!\\d)([01]?\\d|2[0-3]):([0-5]\\d)(?!\\d)").replace(text) { m ->
       val hour = m.groupValues[1].toInt()
       val minute = m.groupValues[2].toInt()
-      if (minute == 0) "saat \${numberToWords(hour.toLong())} tam"
-      else "saat \${numberToWords(hour.toLong())} \${numberToWords(minute.toLong())}"
+      if (minute == 0) "saat ${numberToWords(hour.toLong())} tam"
+      else "saat ${numberToWords(hour.toLong())} ${numberToWords(minute.toLong())}"
     }
     text = Regex("(?i)(?<![\\p{L}\\d])(\\d{1,3}(?:\\.\\d{3})*(?:,\\d{1,2})?)\\s*(TL|₺)(?![\\p{L}])").replace(text) { m ->
       val raw = m.groupValues[1]
@@ -30,11 +30,11 @@ internal object TurkishTextNormalizer {
       buildString {
         append(numberToWords(lira))
         append(" Türk lirası")
-        if (fraction > 0) append(" \${numberToWords(fraction.toLong())} kuruş")
+        if (fraction > 0) append(" ${numberToWords(fraction.toLong())} kuruş")
       }
     }
     text = Regex("%\\s*(\\d{1,9})").replace(text) { m ->
-      "yüzde \${numberToWords(m.groupValues[1].toLong())}"
+      "yüzde ${numberToWords(m.groupValues[1].toLong())}"
     }
     text = Regex("(?<![\\p{L}\\d])(\\d{1,9})(?![\\p{L}\\d])").replace(text) { m ->
       numberToWords(m.groupValues[1].toLongOrNull() ?: return@replace m.value)
@@ -44,7 +44,7 @@ internal object TurkishTextNormalizer {
 
   private fun numberToWords(value: Long): String {
     if (value == 0L) return "sıfır"
-    if (value < 0L) return "eksi \${numberToWords(-value)}"
+    if (value < 0L) return "eksi ${numberToWords(-value)}"
     var remaining = value
     var scaleIndex = 0
     val parts = ArrayList<String>()
@@ -52,7 +52,8 @@ internal object TurkishTextNormalizer {
       val chunk = (remaining % 1000L).toInt()
       if (chunk > 0) {
         val words = if (scaleIndex == 1 && chunk == 1) "bin" else chunkToWords(chunk)
-        parts.add(0, if (scaleIndex == 0) words else "$words \${scales[scaleIndex]}".trim())
+        val scaled = if (scaleIndex == 0 || (scaleIndex == 1 && chunk == 1)) words else "$words ${scales[scaleIndex]}"
+        parts.add(0, scaled.trim())
       }
       remaining /= 1000L
       scaleIndex++
@@ -64,7 +65,7 @@ internal object TurkishTextNormalizer {
     val parts = ArrayList<String>()
     val hundreds = value / 100
     val remainder = value % 100
-    if (hundreds > 0) parts.add(if (hundreds == 1) "yüz" else "\${units[hundreds]} yüz")
+    if (hundreds > 0) parts.add(if (hundreds == 1) "yüz" else "${units[hundreds]} yüz")
     val ten = remainder / 10
     val unit = remainder % 10
     if (ten > 0) parts.add(tens[ten])
