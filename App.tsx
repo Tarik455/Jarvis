@@ -575,7 +575,7 @@ function AppShell() {
           <View style={s.modeNote}>
             <Text style={s.actionTitle}>ULTRON BİLDİRİM ASİSTANI</Text>
             <Text style={s.noteText2}>{notificationAccess ? 'Android bildirim erişimi açık' : 'Android bildirim erişimi henüz verilmedi'}</Text>
-            <Text style={s.noteText}>ULTRON seçtiğin Instagram DM’lerini, WhatsApp sohbetlerini ve gelen aramaları sana kısa bir dille özetler; mesajları kelimesi kelimesine okumaz. Bildirim içeriği cihazda anlık işlenir; kalıcı olarak kaydedilmez veya sunucuya gönderilmez. Hassas doğrulama ve güvenlik kodları seslendirilmez; ekran kilitliyken özetleme yapılmaz.</Text>
+            <Text style={s.noteText}>ULTRON seçtiğin Instagram DM’lerini, WhatsApp sohbetlerini ve gelen aramaları Gemma 4 E2B ile cihaz üzerinde özetler; aynı model sohbet yanıtlarında da kullanılır. Bildirim gelir gelmez özetleme başlar ve sonuç arka planda da seslendirilir. Mesajlar kelimesi kelimesine okunmaz; bildirim içeriği kalıcı olarak kaydedilmez veya sunucuya gönderilmez. Hassas doğrulama ve güvenlik kodları seslendirilmez; ekran kilitliyken özetleme yapılmaz.</Text>
             <Text style={s.noteText2}>Son alınan bildirim: {lastNotificationText}</Text>
           </View>
           <Pressable style={s.primary} onPress={() => UltronVoice.openNotificationAccessSettings().catch(() => Alert.alert('Ayarlar açılamadı', 'Android bildirim erişimi ayarları açılamadı.'))}>
