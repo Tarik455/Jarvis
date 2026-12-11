@@ -86,8 +86,9 @@ export async function askLocalModel(
   if (!context) throw new Error('Yerel model henüz yüklenmedi.');
   const result = await context.completion({
     messages,
-    n_predict: 384,
+    n_predict: 192,
     enable_thinking: false,
+    chat_template_kwargs: { enable_thinking: false },
     reasoning_format: 'none',
     temperature: 0.7,
     top_p: 0.9,
