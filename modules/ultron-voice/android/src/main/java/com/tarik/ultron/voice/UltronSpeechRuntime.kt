@@ -122,17 +122,19 @@ object UltronSpeechRuntime {
     current = job
     val file = File.createTempFile("ultron-voice-", ".wav", cacheDirectory)
     currentFile = file
-    activeId = "ultron-synth-" + UUID.randomUUID().toString()
+    val synthId = "ultron-synth-" + UUID.randomUUID().toString()
+    activeId = synthId
     fallbackPlayback = false
     val result = try {
-      active.synthesizeToFile(job.text, Bundle(), file, activeId)
+      active.synthesizeToFile(job.text, Bundle(), file, synthId)
     } catch (_: Exception) {
       TextToSpeech.ERROR
     }
     if (result != TextToSpeech.SUCCESS) {
       fallbackPlayback = true
-      activeId = "ultron-fallback-" + UUID.randomUUID().toString()
-      val fallbackResult = active.speak(job.text, TextToSpeech.QUEUE_FLUSH, null, activeId)
+      val fallbackId = "ultron-fallback-" + UUID.randomUUID().toString()
+      activeId = fallbackId
+      val fallbackResult = active.speak(job.text, TextToSpeech.QUEUE_FLUSH, null, fallbackId)
       if (fallbackResult != TextToSpeech.SUCCESS) finishCurrent()
     }
   }
@@ -142,8 +144,9 @@ object UltronSpeechRuntime {
     if (wav == null) {
       val active = engine
       fallbackPlayback = true
-      activeId = "ultron-fallback-" + UUID.randomUUID().toString()
-      val fallbackResult = active?.speak(job.text, TextToSpeech.QUEUE_FLUSH, null, activeId)
+      val fallbackId = "ultron-fallback-" + UUID.randomUUID().toString()
+      activeId = fallbackId
+      val fallbackResult = active?.speak(job.text, TextToSpeech.QUEUE_FLUSH, null, fallbackId)
       if (fallbackResult != TextToSpeech.SUCCESS) finishCurrent()
       return
     }
