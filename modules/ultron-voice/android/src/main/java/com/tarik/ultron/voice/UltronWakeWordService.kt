@@ -13,8 +13,6 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 import org.vosk.Model
@@ -45,7 +43,6 @@ class UltronWakeWordService : Service() {
   private var worker: Thread? = null
   private var voskModel: Model? = null
   private var recognizer: Recognizer? = null
-  private var tts: TextToSpeech? = null
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -53,25 +50,6 @@ class UltronWakeWordService : Service() {
     super.onCreate()
     getSharedPreferences("ultron_runtime_state", MODE_PRIVATE).edit().putBoolean("wake_word_active", false).apply()
     createChannel()
-    tts = TextToSpeech(applicationContext) { status ->
-      if (status == TextToSpeech.SUCCESS) {
-        tts?.language = Locale("tr", "TR")
-        tts?.setSpeechRate(0.88f)
-        tts?.setPitch(0.72f)
-        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-          override fun onStart(utteranceId: String?) { speaking = true }
-          override fun onDone(utteranceId: String?) {
-            resetRecognizerRequested = true
-            speaking = false
-          }
-          @Deprecated("Deprecated in Java")
-          override fun onError(utteranceId: String?) {
-            resetRecognizerRequested = true
-            speaking = false
-          }
-        })
-      }
-    }
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -99,9 +77,11 @@ class UltronWakeWordService : Service() {
   }
 
   private fun speakWakeReply() {
-    val engine = tts ?: return
     speaking = true
-    engine.speak("N'oldu?", TextToSpeech.QUEUE_FLUSH, null, "ultron-wake-reply")
+    UltronSpeechRuntime.speak(applicationContext, "N'oldu?") {
+      resetRecognizerRequested = true
+      speaking = false
+    }
   }
 
   private fun startRecognition() {
@@ -233,9 +213,6 @@ class UltronWakeWordService : Service() {
     try { audioRecord?.stop() } catch (_: Exception) {}
     audioRecord?.release()
     audioRecord = null
-    tts?.stop()
-    tts?.shutdown()
-    tts = null
     super.onDestroy()
   }
 }
