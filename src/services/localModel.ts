@@ -19,7 +19,12 @@ let loaded = false;
 export async function getInstalledModelPath(): Promise<string | null> {
   const path = modelUri();
   const info = await FileSystem.getInfoAsync(path);
-  return info.exists && typeof info.size === 'number' && info.size >= MIN_MODEL_BYTES ? path : null;
+  const valid = info.exists && typeof info.size === 'number' && info.size >= MIN_MODEL_BYTES;
+  if (!valid) return null;
+  await Promise.all(LEGACY_QWEN_FILES.map(filename =>
+    FileSystem.deleteAsync(`${FileSystem.documentDirectory}models/${filename}`, { idempotent: true }).catch(() => {})
+  ));
+  return path;
 }
 
 export async function downloadModel(onProgress: (progress: number) => void) {
@@ -72,9 +77,9 @@ export async function loadLocalModel(path?: string) {
 
 function cleanModelAnswer(raw: string): string {
   return raw
-    .replace(/<think>[\\s\\S]*?<\\/think>/gi, '')
-    .replace(/<analysis>[\\s\\S]*?<\\/analysis>/gi, '')
-    .replace(/^\\s*(?:analysis|thinking|reasoning)\\s*[:：-]\\s*/i, '')
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<analysis>[\s\S]*?<\/analysis>/gi, '')
+    .replace(/^\s*(?:analysis|thinking|reasoning)\s*[:：-]\s*/i, '')
     .trim();
 }
 
