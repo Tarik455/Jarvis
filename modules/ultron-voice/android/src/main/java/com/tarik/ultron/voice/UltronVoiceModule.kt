@@ -56,9 +56,12 @@ class UltronVoiceModule : Module() {
             UltronWakeWordService.ACTION_COMMAND -> sendEvent("onRecognizedText", mapOf("text" to (intent.getStringExtra("text") ?: "")))
             UltronWakeWordService.ACTION_STATUS -> sendEvent("onVoiceStatus", mapOf("status" to (intent.getStringExtra("status") ?: "")))
             UltronNotificationListenerService.ACTION_NOTIFICATION -> {
-              val raw = intent.getStringExtra("notification") ?: "{}"
-              val item = org.json.JSONObject(raw)
-              sendEvent("onNotificationPosted", mapOf("app" to item.optString("app"), "title" to item.optString("title"), "text" to item.optString("text"), "packageName" to item.optString("packageName")))
+              sendEvent("onNotificationPosted", mapOf(
+                "app" to (intent.getStringExtra("app") ?: ""),
+                "title" to (intent.getStringExtra("title") ?: ""),
+                "text" to (intent.getStringExtra("text") ?: ""),
+                "packageName" to (intent.getStringExtra("packageName") ?: "")
+              ))
             }
           }
         }
