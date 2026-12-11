@@ -103,7 +103,10 @@ function AppShell() {
 
   useEffect(() => {
     UltronVoice.isModelInstalled().then(setVoskInstalled).catch(() => {});
-    const wakeSub = UltronVoice.addListener('onWakeWord', () => setVoiceStatus('ULTRON uyandı; komut bekleniyor.'));
+    const wakeSub = UltronVoice.addListener('onWakeWord', () => {
+      setTab('CHAT');
+      setVoiceStatus('ULTRON uyandı; komutunu söyleyebilirsin.');
+    });
     const commandSub = UltronVoice.addListener('onRecognizedText', event => {
       const text = event.text?.trim();
       if (text) { pendingVoiceCommand.current = text; setPrompt(text); setTab('CHAT'); setVoiceStatus('Komut tanındı; sohbet yanıtı hazırlanıyor.'); }
@@ -123,6 +126,9 @@ function AppShell() {
     const refreshNotificationAccess = () => {
       UltronVoice.hasNotificationAccess().then(setNotificationAccess).catch(() => {});
       UltronVoice.getNotificationReadAloud().then(setReadNotificationsAloud).catch(() => {});
+      UltronVoice.consumeWakeChatRequest().then(openChat => {
+        if (openChat) setTab('CHAT');
+      }).catch(() => {});
     };
     refreshNotificationAccess();
     const appStateSub = AppState.addEventListener('change', state => {
