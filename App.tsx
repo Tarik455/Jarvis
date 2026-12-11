@@ -98,6 +98,8 @@ function AppShell() {
   const [voiceStatus, setVoiceStatus] = useState('Uyandırma kapalı.');
   const [notificationAccess, setNotificationAccess] = useState(false);
   const [readNotificationsAloud, setReadNotificationsAloud] = useState(false);
+  const [whatsAppChatCandidates, setWhatsAppChatCandidates] = useState<string[]>([]);
+  const [selectedWhatsAppChats, setSelectedWhatsAppChats] = useState<string[]>([]);
   const [lastNotificationText, setLastNotificationText] = useState('Henüz bildirim alınmadı.');
   const pendingVoiceCommand = useRef<string | null>(null);
 
@@ -114,6 +116,9 @@ function AppShell() {
     const notificationSub = UltronVoice.addListener('onNotificationPosted', event => {
       const sender = event.title?.trim();
       setLastNotificationText(sender ? `${sender} · ${event.app}` : event.app || 'Yeni bildirim');
+      if (event.packageName === 'com.whatsapp' || event.packageName === 'com.whatsapp.w4b') {
+        UltronVoice.getWhatsAppChatCandidates().then(setWhatsAppChatCandidates).catch(() => {});
+      }
     });
     const statusSub = UltronVoice.addListener('onVoiceStatus', event => {
       setVoiceStatus(event.status);
@@ -126,6 +131,8 @@ function AppShell() {
     const refreshNotificationAccess = () => {
       UltronVoice.hasNotificationAccess().then(setNotificationAccess).catch(() => {});
       UltronVoice.getNotificationReadAloud().then(setReadNotificationsAloud).catch(() => {});
+      UltronVoice.getWhatsAppChatCandidates().then(setWhatsAppChatCandidates).catch(() => {});
+      UltronVoice.getSelectedWhatsAppChats().then(setSelectedWhatsAppChats).catch(() => {});
       UltronVoice.consumeWakeChatRequest().then(openChat => {
         if (openChat) setTab('CHAT');
       }).catch(() => {});
@@ -513,17 +520,36 @@ function AppShell() {
           <View style={s.modeNote}><Text style={s.actionTitle}>ULTRON UYANDIRMA MOTORU</Text><Text style={s.noteText2}>{voiceStatus}</Text><Text style={s.noteText}>Türkçe ses modeli yaklaşık 35 MB. İlk kurulumda indirilir; sonrasında tanıma cihazda ve internetsiz çalışır. Dinleme yalnızca sen açtığında başlar ve sürekli bildirim gösterir.</Text></View>
           {!voskInstalled && <Pressable style={s.primary} onPress={installVosk} disabled={voskBusy}><Text style={s.primaryText}>{voskBusy?'MODEL İNDİRİLİYOR…':'TÜRKÇE VOSK MODELİNİ İNDİR · ~48 MB'}</Text></Pressable>}
           {voskInstalled && <Pressable style={wakeListening?s.dangerButton:s.primary} onPress={toggleWakeWord}><Text style={wakeListening?s.outlineText:s.primaryText}>{wakeListening?'ULTRON UYANDIRMAYI KAPAT':'“ULTRON” UYANDIRMA KELİMESİNİ AÇ'}</Text></Pressable>}
-          <Text style={s.groupTitle}>BİLDİRİM OKUMA · TÜM UYGULAMALAR</Text>
+          <Text style={s.groupTitle}>SEÇİCİ BİLDİRİM OKUMA</Text>
           <View style={s.modeNote}>
             <Text style={s.actionTitle}>ULTRON BİLDİRİM ASİSTANI</Text>
             <Text style={s.noteText2}>{notificationAccess ? 'Android bildirim erişimi açık' : 'Android bildirim erişimi henüz verilmedi'}</Text>
-            <Text style={s.noteText}>Bu izin, cihazdaki uygulamalardan gelen bildirimlerin içeriğini ULTRON’un görmesine imkân verir. İçerik cihazda anlık işlenir; ULTRON tarafından kalıcı olarak kaydedilmez veya sunucuya gönderilmez. Hassas doğrulama ve güvenlik kodlarını sesli okumaz. Ekran kilitliyken bildirimleri seslendirmez. İzni Android ayarlarından istediğin zaman kapatabilirsin.</Text>
+            <Text style={s.noteText}>ULTRON yalnızca Instagram DM’lerini, aşağıda seçtiğin WhatsApp sohbetlerini ve gelen arama bildirimlerini seslendirir. Diğer uygulama bildirimleri okunmaz. Bildirim içeriği cihazda anlık işlenir; kalıcı olarak kaydedilmez veya sunucuya gönderilmez. Hassas doğrulama ve güvenlik kodları okunmaz; ekran kilitliyken seslendirme yapılmaz.</Text>
             <Text style={s.noteText2}>Son alınan bildirim: {lastNotificationText}</Text>
           </View>
           <Pressable style={s.primary} onPress={() => UltronVoice.openNotificationAccessSettings().catch(() => Alert.alert('Ayarlar açılamadı', 'Android bildirim erişimi ayarları açılamadı.'))}>
             <Text style={s.primaryText}>{notificationAccess ? 'BİLDİRİM ERİŞİMİNİ YÖNET' : 'BİLDİRİM ERİŞİMİNE İZİN VER'}</Text>
           </Pressable>
-          <Action title="BİLDİRİMLERİ SESLİ OKU" sub={readNotificationsAloud ? 'Açık · ekran kilidi açıkken' : 'Kapalı'} onPress={() => {
+          <Text style={s.groupTitle}>WHATSAPP’TA SESLİ OKUNACAK SOHBETLER</Text>
+          <Text style={s.noteText2}>Sohbetler, WhatsApp’tan en az bir bildirim geldikten sonra burada görünür. Seçmediğin sohbetler okunmaz.</Text>
+          {whatsAppChatCandidates.length === 0
+            ? <View style={s.modeNote}><Text style={s.noteText2}>Henüz WhatsApp sohbeti algılanmadı. Bir sohbetten bildirim geldiğinde burada listelenecek.</Text></View>
+            : whatsAppChatCandidates.map(chat => {
+              const selected = selectedWhatsAppChats.includes(chat);
+              return <Pressable key={chat} style={s.noteCard} onPress={() => {
+                const next = selected ? selectedWhatsAppChats.filter(item => item !== chat) : [...selectedWhatsAppChats, chat];
+                setSelectedWhatsAppChats(next);
+                UltronVoice.setSelectedWhatsAppChats(next).catch(() => {
+                  setSelectedWhatsAppChats(selectedWhatsAppChats);
+                  Alert.alert("Ayar kaydedilemedi", "WhatsApp sohbet seçimi kaydedilemedi.");
+                });
+              }}>
+                <Text style={{color:selected?red:"#777d87",fontSize:18,width:24}}>{selected?"☑":"□"}</Text>
+                <Text style={s.actionTitle}>{chat}</Text>
+                <Text style={[s.noteText2,{marginLeft:"auto"}]}>{selected?"OKUNACAK":"KAPALI"}</Text>
+              </Pressable>;
+            })}
+          <Action title="BİLDİRİMLERİ SESLİ OKU" sub={readNotificationsAloud ? 'Açık · yalnızca izin verilen bildirimler' : 'Kapalı'} onPress={() => {
             const next = !readNotificationsAloud;
             setReadNotificationsAloud(next);
             UltronVoice.setNotificationReadAloud(next).catch(() => {
