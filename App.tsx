@@ -15,6 +15,7 @@ import * as NavigationBar from 'expo-navigation-bar';
 import { searchWeb, type WebSource } from './src/services/webSearch';
 import { ULTRON_PERSONALITY } from './src/config/personality';
 import { UltronVoice } from './modules/ultron-voice';
+import { handleCommunicationCommand } from './src/services/communication';
 
 type Message = { id: number; role: 'user' | 'assistant'; text: string };
 type Tab = 'CORE' | 'CHAT' | 'APPS' | 'MEMORY' | 'SETTINGS';
@@ -201,6 +202,18 @@ function AppShell() {
     const text = (voiceText ?? prompt).trim();
     if (!text || busy) return;
     setPrompt(''); setBusy(true); setSources([]);
+    const communicationHandled = await handleCommunicationCommand(text);
+    if (communicationHandled) {
+      const confirmation = 'İşlem hazır. Uygulamayı açmadan ve mesajı göndermeden önce onayını istedim; son gönderim senin kontrolünde.';
+      const userMessage: Message = { id: Date.now(), role: 'user', text };
+      const assistantMessage: Message = { id: Date.now() + 1, role: 'assistant', text: confirmation };
+      setMessages(old => [...old, userMessage, assistantMessage]);
+      await saveMessage('user', text);
+      await saveMessage('assistant', confirmation);
+      speak(confirmation);
+      setBusy(false);
+      return;
+    }
     const user: Message = { id: Date.now(), role: 'user', text };
     setMessages(old => [...old, user]);
     await saveMessage('user', text);
