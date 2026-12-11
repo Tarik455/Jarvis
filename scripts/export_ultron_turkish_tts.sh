@@ -15,6 +15,14 @@ if [ ! -x "$VENV/bin/python" ]; then uv venv "$VENV" --python 3.12; fi
 uv pip install --python "$VENV/bin/python" --index-url https://download.pytorch.org/whl/cpu torch
 uv pip install --python "$VENV/bin/python" pocket-tts==3.3.0 beartype onnx==1.17.0 onnxruntime==1.20.0 sentencepiece huggingface-hub pyyaml
 curl --fail --location --retry 4 --retry-all-errors "$UPSTREAM/vendor/PocketTTS.cpp/export_onnx.py" -o "$WORK/export_onnx.py"
+# Adapt the pinned Android exporter to Pocket TTS 3.3's public module layout/API.
+# v3.1 moved text conditioning out of conditioners.base and changed prepare() to return tokens directly.
+sed -i \
+  -e '/from pocket_tts\\.conditioners\\.base import TokenizedText/d' \
+  -e 's/DEFAULT_LSD_DECODE_STEPS/DEFAULT_SAMPLER_DECODE_STEPS/g' \
+  -e 's/prepared\\.tokens/prepared/g' \
+  -e 's/TokenizedText(tokens)/tokens/g' \
+  "$WORK/export_onnx.py"
 curl --fail --location --retry 4 --retry-all-errors "$UPSTREAM/scripts/build_model_pack.py" -o "$WORK/build_model_pack.py"
 curl --fail --location --retry 4 --retry-all-errors "$HF/config.yaml" -o "$WORK/config.yaml"
 curl --fail --location --retry 4 --retry-all-errors "$HF/voices/male_1.wav" -o "$WORK/male_1.wav"
