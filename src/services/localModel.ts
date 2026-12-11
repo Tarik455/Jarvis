@@ -8,7 +8,7 @@ export const MODEL = {
   sizeLabel: '2.59 GB',
   sizeBytes: 2_583_000_000,
   url: 'https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm',
-  filename: 'gemma-4-e4b-it.litertlm',
+  filename: 'gemma-4-E2B-it.litertlm',
 };
 
 const modelUri = () => `${FileSystem.documentDirectory}models/${MODEL.filename}`;
