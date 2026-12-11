@@ -152,7 +152,7 @@ function AppShell() {
     setMessages(old => [...old, user]);
     await saveMessage('user', text);
     const botId = Date.now() + 1;
-    setMessages(old => [...old, { id: botId, role: 'assistant', text: 'ULTRON yanıt hazırlıyor…' }]);
+    // The chat view renders a live thinking indicator while the response is being prepared.
     let answer = '';
     try {
       let researchContext = '';
@@ -165,7 +165,7 @@ function AppShell() {
       if (localModelReady) {
         const history = messages.slice(-8).map(m => ({ role: m.role, content: m.text })) as { role: 'user' | 'assistant'; content: string }[];
         const userContent = online
-          ? `Kullanıcının sorusu: ${text}\n\nİnternet araştırma sonuçları:\n${researchContext}\n\nKaynakları ayır, yalnızca verilen sonuçlara dayan ve belirsizlikleri belirt.`
+          ? `Kullanıcının sorusu: ${text}\n\nİnternet araştırma sonuçları:\n${researchContext}\n\nGörevin: Bu kaynakları tek bir doğal, sohbet tarzı Türkçe yanıtta sentezle. Arama sonuçlarını ham liste olarak tekrarlama. Kaynakların desteklediği iddiaların sonuna [1], [2] gibi numaralar koy. Kaynakta olmayan bilgiyi uydurma; çelişki ve belirsizlikleri açıkça belirt. Yanıtın sonunda ayrı bir bağlantı kataloğu oluşturma.`
           : text;
         answer = await askLocalModel([
           { role: 'system', content: ULTRON_PERSONALITY.systemPrompt },
@@ -174,9 +174,9 @@ function AppShell() {
         ]);
         if (!answer.trim()) answer = 'Yanıt oluşturamadım. Sorunu biraz farklı ifade ederek tekrar deneyebilir misin?';
       } else if (online) {
-        answer = researchContext
-          ? 'İnternet araştırması tamamlandı. Yerel yapay zekâ yüklenmediği için bulunan sonuçları doğrudan gösteriyorum:\n\n' + researchContext
-          : 'Bu sorgu için kullanılabilir bir arama sonucu bulunamadı.';
+        answer = results.length
+          ? 'Araştırmayı tamamladım ve bulduğum kaynakları konuşmaya ekledim. Ancak bunları doğal bir yanıt hâlinde sentezleyebilmem için Ayarlar bölümünden yerel yapay zekâ modelini indirip belleğe yüklemen gerekiyor. Şimdilik bulguların kısa özeti:\n\n' + results.slice(0,3).map((item,i)=>'• '+item.title+': '+item.extract).join('\n\n')
+          : 'Bu sorgu için güvenilir ve kullanılabilir bir arama sonucu bulamadım. Daha belirgin bir arama ifadesi deneyebilirsin.';
       } else {
         answer = 'Yerel ULTRON modeli henüz yüklenmedi. Ayarlar > Yerel yapay zekâ bölümünden yaklaşık 542 MB modeli indirip yükle. Model yüklendikten sonra sohbet internet olmadan cihazında çalışır.';
       }
@@ -398,7 +398,7 @@ function AppShell() {
           <Text style={s.section}>SİSTEM AYARLARI</Text>
           <Text style={s.groupTitle}>ÇEVRİMDIŞI TÜRKÇE SES TANIMA · VOSK</Text>
           <View style={s.modeNote}><Text style={s.actionTitle}>ULTRON UYANDIRMA MOTORU</Text><Text style={s.noteText2}>{voiceStatus}</Text><Text style={s.noteText}>Türkçe ses modeli yaklaşık 35 MB. İlk kurulumda indirilir; sonrasında tanıma cihazda ve internetsiz çalışır. Dinleme yalnızca sen açtığında başlar ve sürekli bildirim gösterir.</Text></View>
-          {!voskInstalled && <Pressable style={s.primary} onPress={installVosk} disabled={voskBusy}><Text style={s.primaryText}>{voskBusy?'MODEL İNDİRİLİYOR…':'TÜRKÇE VOSK MODELİNİ İNDİR · 35 MB'}</Text></Pressable>}
+          {!voskInstalled && <Pressable style={s.primary} onPress={installVosk} disabled={voskBusy}><Text style={s.primaryText}>{voskBusy?'MODEL İNDİRİLİYOR…':'TÜRKÇE VOSK MODELİNİ İNDİR · ~48 MB'}</Text></Pressable>}
           {voskInstalled && <Pressable style={wakeListening?s.dangerButton:s.primary} onPress={toggleWakeWord}><Text style={wakeListening?s.outlineText:s.primaryText}>{wakeListening?'ULTRON UYANDIRMAYI KAPAT':'“ULTRON” UYANDIRMA KELİMESİNİ AÇ'}</Text></Pressable>}
           <Text style={s.groupTitle}>ANA EKRAN GÖRÜNÜMÜ</Text>
           <View style={s.settingChoices}>{([['HOLOGRAM','Boydan hologram'],['FACE','Robotik yüz'],['CORE','Enerji çekirdeği']] as const).map(([mode,label])=><Pressable key={mode} onPress={()=>setVisual(mode)} style={[s.settingChoice,visual===mode&&s.settingChoiceActive]}><Text style={[s.settingChoiceText,visual===mode&&s.settingChoiceTextActive]}>{label}</Text></Pressable>)}</View>
