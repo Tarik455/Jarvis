@@ -74,7 +74,8 @@ class UltronNotificationListenerService : NotificationListenerService() {
     val isSelectedWhatsAppChat = isWhatsApp && title in selectedChats && isMessageNotification(sbn)
     val isSelectedInstagramDm = isInstagramDm && title in selectedInstagramChats
     val allowedToRead = isSelectedInstagramDm || isSelectedWhatsAppChat || isCall
-    if (allowedToRead && prefs.getBoolean("read_aloud", false) && !isDeviceLocked() && !sensitive.containsMatchIn(title + " " + text)) {
+    val maySpeakOnLockScreen = !isDeviceLocked() || isUltronActive()
+    if (allowedToRead && prefs.getBoolean("read_aloud", false) && maySpeakOnLockScreen && !sensitive.containsMatchIn(title + " " + text)) {
       val key = sbn.key + ":" + sbn.postTime
       if (key != lastSpokenKey) {
         lastSpokenKey = key
@@ -93,7 +94,7 @@ class UltronNotificationListenerService : NotificationListenerService() {
             "Yeni bir bildirim aldın. ULTRON şu anda içeriğini özetleyemedi."
           }
           withContext(Dispatchers.Main) {
-            if (ttsReady && !isDeviceLocked()) {
+            if (ttsReady && (!isDeviceLocked() || isUltronActive())) {
               applyUltronVoice()
               tts?.speak(summary, TextToSpeech.QUEUE_ADD, null, key)
             }
@@ -128,6 +129,10 @@ class UltronNotificationListenerService : NotificationListenerService() {
       extras.containsKey("android.messages") ||
       extras.containsKey("android.messagingUser")
   }
+
+  private fun isUltronActive(): Boolean =
+    getSharedPreferences("ultron_runtime_state", MODE_PRIVATE)
+      .getBoolean("wake_word_active", false)
 
   private fun isDeviceLocked(): Boolean {
     val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
