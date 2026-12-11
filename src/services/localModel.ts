@@ -21,6 +21,12 @@ export async function getInstalledModelPath(): Promise<string | null> {
   const info = await FileSystem.getInfoAsync(path);
   const valid = info.exists && typeof info.size === 'number' && info.size >= MIN_MODEL_BYTES;
   if (!valid) return null;
+  try {
+    await UltronGemma.verifyModel(path);
+  } catch {
+    await FileSystem.deleteAsync(path, { idempotent: true });
+    return null;
+  }
   await Promise.all(LEGACY_QWEN_FILES.map(filename =>
     FileSystem.deleteAsync(`${FileSystem.documentDirectory}models/${filename}`, { idempotent: true }).catch(() => {})
   ));
@@ -34,8 +40,13 @@ export async function downloadModel(onProgress: (progress: number) => void) {
   const existing = await FileSystem.getInfoAsync(target);
 
   if (existing.exists && typeof existing.size === 'number' && existing.size >= MIN_MODEL_BYTES) {
-    onProgress(1);
-    return target;
+    try {
+      await UltronGemma.verifyModel(target);
+      onProgress(1);
+      return target;
+    } catch {
+      await FileSystem.deleteAsync(target, { idempotent: true });
+    }
   }
   if (existing.exists) await FileSystem.deleteAsync(target, { idempotent: true });
 
@@ -56,6 +67,12 @@ export async function downloadModel(onProgress: (progress: number) => void) {
   if (!info.exists || typeof info.size !== 'number' || info.size < MIN_MODEL_BYTES) {
     await FileSystem.deleteAsync(result.uri, { idempotent: true });
     throw new Error('İndirilen Gemma dosyası eksik görünüyor. Yeniden dene.');
+  }
+  try {
+    await UltronGemma.verifyModel(result.uri);
+  } catch (error) {
+    await FileSystem.deleteAsync(result.uri, { idempotent: true });
+    throw error;
   }
   // Keep the old Qwen model until Gemma is fully downloaded and validated.
   // Once Gemma is safe to use, remove the obsolete Qwen files to reclaim storage.
