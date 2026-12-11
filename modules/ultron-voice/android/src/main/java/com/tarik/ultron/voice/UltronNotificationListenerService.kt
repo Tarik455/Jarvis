@@ -44,14 +44,33 @@ class UltronNotificationListenerService : NotificationListenerService() {
     sendBroadcast(event)
 
     val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-    if (prefs.getBoolean("read_aloud", false) && !isDeviceLocked() && !sensitive.containsMatchIn(title + " " + text)) {
+    val isInstagramDm = sbn.packageName == "com.instagram.android" && isMessageNotification(sbn)
+    val isWhatsApp = sbn.packageName == "com.whatsapp" || sbn.packageName == "com.whatsapp.w4b"
+    val isCall = sbn.notification.category == android.app.Notification.CATEGORY_CALL
+    if (isWhatsApp && title.isNotBlank()) {
+      val knownChats = prefs.getStringSet("whatsapp_chat_candidates", emptySet())?.toMutableSet() ?: mutableSetOf()
+      knownChats.add(title)
+      prefs.edit().putStringSet("whatsapp_chat_candidates", knownChats).apply()
+    }
+    val selectedChats = prefs.getStringSet("whatsapp_selected_chats", emptySet()) ?: emptySet()
+    val isSelectedWhatsAppChat = isWhatsApp && title in selectedChats && isMessageNotification(sbn)
+    val allowedToRead = isInstagramDm || isSelectedWhatsAppChat || isCall
+    if (allowedToRead && prefs.getBoolean("read_aloud", false) && !isDeviceLocked() && !sensitive.containsMatchIn(title + " " + text)) {
       val key = sbn.key + ":" + sbn.postTime
       if (key != lastSpokenKey) {
         lastSpokenKey = key
-        val summary = summarize(appLabel, title, text)
+        val summary = if (isCall) "Gelen arama var. ${title.ifBlank { "Arayan kişi" }}." else summarize(appLabel, title, text)
         if (ttsReady) tts?.speak(summary, TextToSpeech.QUEUE_ADD, null, key)
       }
     }
+  }
+
+  private fun isMessageNotification(sbn: StatusBarNotification): Boolean {
+    val notification = sbn.notification
+    val extras = notification.extras ?: Bundle.EMPTY
+    return notification.category == android.app.Notification.CATEGORY_MESSAGE ||
+      extras.containsKey("android.messages") ||
+      extras.containsKey("android.messagingUser")
   }
 
   private fun isDeviceLocked(): Boolean {
