@@ -3,7 +3,7 @@ const { withAndroidManifest, withAppBuildGradle } = require('@expo/config-plugin
 function withUltronVoice(config) {
   config = withAndroidManifest(config, (mod) => {
     const manifest = mod.modResults.manifest;
-    manifest.uses-permission = manifest.uses-permission || [];
+    manifest['uses-permission'] = manifest['uses-permission'] || [];
     const permissions = [
       'android.permission.RECORD_AUDIO',
       'android.permission.FOREGROUND_SERVICE',
@@ -11,8 +11,8 @@ function withUltronVoice(config) {
       'android.permission.POST_NOTIFICATIONS',
     ];
     for (const name of permissions) {
-      if (!manifest.uses-permission.some((item) => item.$['android:name'] === name)) {
-        manifest.uses-permission.push({ $: { 'android:name': name } });
+      if (!manifest['uses-permission'].some((item) => item.$['android:name'] === name)) {
+        manifest['uses-permission'].push({ $: { 'android:name': name } });
       }
     }
     const app = manifest.application?.[0];
