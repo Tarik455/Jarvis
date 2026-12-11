@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, TextInput, Pressable, ScrollView, StyleSheet, Linking,
-  Alert, Platform, KeyboardAvoidingView, Animated, PanResponder
+  Alert, Platform, KeyboardAvoidingView, Animated, PanResponder, PermissionsAndroid
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Speech from 'expo-speech';
@@ -14,6 +14,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as NavigationBar from 'expo-navigation-bar';
 import { searchWeb, type WebSource } from './src/services/webSearch';
 import { ULTRON_PERSONALITY } from './src/config/personality';
+import { UltronVoice } from './modules/ultron-voice';
 
 type Message = { id: number; role: 'user' | 'assistant'; text: string };
 type Tab = 'CORE' | 'CHAT' | 'APPS' | 'MEMORY' | 'SETTINGS';
@@ -68,6 +69,24 @@ function AppShell() {
   const [modelBusy, setModelBusy] = useState(false);
   const [modelProgress, setModelProgress] = useState(0);
   const [modelStatus, setModelStatus] = useState('Model henüz indirilmedi.');
+  const [voskInstalled, setVoskInstalled] = useState(false);
+  const [voskBusy, setVoskBusy] = useState(false);
+  const [wakeListening, setWakeListening] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState('Uyandırma kapalı.');
+
+  useEffect(() => {
+    UltronVoice.isModelInstalled().then(setVoskInstalled).catch(() => {});
+    const wakeSub = UltronVoice.addListener('onWakeWord', () => setVoiceStatus('ULTRON uyandı; komut bekleniyor.'));
+    const commandSub = UltronVoice.addListener('onRecognizedText', event => {
+      const text = event.text?.trim();
+      if (text) { setPrompt(text); setTab('CHAT'); setVoiceStatus('Komut tanındı.'); }
+    });
+    const statusSub = UltronVoice.addListener('onVoiceStatus', event => {
+      setVoiceStatus(event.status);
+      if (event.status.toLocaleLowerCase('tr-TR').includes('durdu')) setWakeListening(false);
+    });
+    return () => { wakeSub.remove(); commandSub.remove(); statusSub.remove(); };
+  }, []);
 
   useEffect(() => {
     readSettings().then(saved => {
@@ -254,6 +273,38 @@ function AppShell() {
     Alert.alert('Test planlandı', 'Beş saniye içinde yerel bildirim gelecek.');
   };
 
+  const installVosk = async () => {
+    if (voskBusy) return;
+    setVoskBusy(true); setVoiceStatus('Türkçe ses modeli indiriliyor…');
+    try {
+      const result = await UltronVoice.installModel();
+      setVoskInstalled(true); setVoiceStatus(result);
+      Alert.alert('Vosk hazır', 'Türkçe çevrimdışı ses modeli cihaza kuruldu.');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Ses modeli indirilemedi.';
+      setVoiceStatus(message); Alert.alert('Vosk kurulamadı', message);
+    } finally { setVoskBusy(false); }
+  };
+  const toggleWakeWord = async () => {
+    if (wakeListening) {
+      await UltronVoice.stopWakeWord(); setWakeListening(false); setVoiceStatus('Uyandırma kapatıldı.'); return;
+    }
+    if (!voskInstalled) return Alert.alert('Önce modeli kur', 'Türkçe Vosk ses modelini önce indir.');
+    const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+    if (permission !== PermissionsAndroid.RESULTS.GRANTED) return Alert.alert('Mikrofon izni gerekli', 'Uyandırma kelimesi için mikrofon izni vermen gerekiyor.');
+    const notificationPermission = await Notifications.getPermissionsAsync();
+    if (!notificationPermission.granted) {
+      const requested = await Notifications.requestPermissionsAsync();
+      if (!requested.granted) return Alert.alert('Bildirim izni gerekli', 'Mikrofon servisi çalışırken Android bildirimi görünür olmalı.');
+    }
+    try {
+      await UltronVoice.startWakeWord(); setWakeListening(true); setVoiceStatus('Dinleme açık. “Ultron” diyebilirsin.');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Uyandırma servisi başlatılamadı.';
+      setVoiceStatus(message); Alert.alert('Ses servisi başlatılamadı', message);
+    }
+  };
+
   return <SafeAreaView style={s.root} edges={['top','left','right','bottom']}>
     <StatusBar style="light" hidden backgroundColor="#000000" />
     <View style={s.top}>
@@ -321,6 +372,10 @@ function AppShell() {
         </>}
         {tab === 'SETTINGS' && <>
           <Text style={s.section}>SİSTEM AYARLARI</Text>
+          <Text style={s.groupTitle}>ÇEVRİMDIŞI TÜRKÇE SES TANIMA · VOSK</Text>
+          <View style={s.modeNote}><Text style={s.actionTitle}>ULTRON UYANDIRMA MOTORU</Text><Text style={s.noteText2}>{voiceStatus}</Text><Text style={s.noteText}>Türkçe ses modeli yaklaşık 35 MB. İlk kurulumda indirilir; sonrasında tanıma cihazda ve internetsiz çalışır. Dinleme yalnızca sen açtığında başlar ve sürekli bildirim gösterir.</Text></View>
+          {!voskInstalled && <Pressable style={s.primary} onPress={installVosk} disabled={voskBusy}><Text style={s.primaryText}>{voskBusy?'MODEL İNDİRİLİYOR…':'TÜRKÇE VOSK MODELİNİ İNDİR · 35 MB'}</Text></Pressable>}
+          {voskInstalled && <Pressable style={wakeListening?s.dangerButton:s.primary} onPress={toggleWakeWord}><Text style={wakeListening?s.outlineText:s.primaryText}>{wakeListening?'ULTRON UYANDIRMAYI KAPAT':'“ULTRON” UYANDIRMA KELİMESİNİ AÇ'}</Text></Pressable>}
           <Text style={s.groupTitle}>ANA EKRAN GÖRÜNÜMÜ</Text>
           <View style={s.settingChoices}>{([['HOLOGRAM','Boydan hologram'],['FACE','Robotik yüz'],['CORE','Enerji çekirdeği']] as const).map(([mode,label])=><Pressable key={mode} onPress={()=>setVisual(mode)} style={[s.settingChoice,visual===mode&&s.settingChoiceActive]}><Text style={[s.settingChoiceText,visual===mode&&s.settingChoiceTextActive]}>{label}</Text></Pressable>)}</View>
           <Action title="AÇILIŞ ANİMASYONU" sub={introEnabled?'Yaklaşık 2 saniyelik mekanik açılış açık':'Açılış animasyonu kapalı'} onPress={()=>setIntroEnabled(v=>!v)}/>
@@ -337,7 +392,7 @@ function AppShell() {
           {modelInstalled && !localModelReady && <Pressable style={s.primary} onPress={activateModel} disabled={modelBusy}><Text style={s.primaryText}>{modelBusy?'YÜKLENİYOR…':'MODELİ BELLEĞE YÜKLE'}</Text></Pressable>}
           {localModelReady && <View style={s.modeNote}><Text style={s.role}>YEREL MOTOR AKTİF</Text><Text style={s.message}>Yanıtlar telefonunda üretiliyor. İnternet araştırması kapalıyken bağlantı gerekmez.</Text><Pressable onPress={async()=>{await unloadLocalModel();setLocalModelReady(false);setModelStatus('Model bellekten çıkarıldı.');}}><Text style={s.delete}>MODELİ BELLEKTEN ÇIKAR</Text></Pressable></View>}
           {modelInstalled && <Pressable style={s.dangerButton} onPress={removeModel}><Text style={s.outlineText}>MODEL DOSYASINI SİL</Text></Pressable>}
-          <Text style={s.noteText}>{ULTRON_PERSONALITY.description}{'\n\n'}İnternet araştırması, görünüm ve ses tercihleri otomatik kaydedilir. Model indirildikten sonra uçak modunda da çalışabilir. Whisper tabanlı çevrimdışı ses tanıma bu aşamada henüz eklenmedi. Uygulama ekranı arka planda gizlice izlemez.</Text>
+          <Text style={s.noteText}>{ULTRON_PERSONALITY.description}{'\n\n'}İnternet araştırması, görünüm ve ses tercihleri otomatik kaydedilir. Model indirildikten sonra uçak modunda da çalışabilir. Vosk tabanlı Türkçe çevrimdışı uyandırma ve komut tanıma ayarlardan açılabilir. Uygulama ekranı arka planda gizlice izlemez.</Text>
         </>}
       </ScrollView>
     </KeyboardAvoidingView>
