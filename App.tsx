@@ -209,6 +209,14 @@ function AppShell() {
     Speech.speak(text, { language: 'tr-TR', ...(voiceIdentifier ? { voice: voiceIdentifier } : {}), rate: 0.86, pitch: 0.72, onDone: () => setSpeaking(false), onStopped: () => setSpeaking(false), onError: () => setSpeaking(false) });
   };
 
+  const toggleVoice = () => {
+    if (voice) {
+      Speech.stop();
+      setSpeaking(false);
+    }
+    setVoice(!voice);
+  };
+
   useEffect(() => {
     if (!speaking) { voicePulse.setValue(1); return; }
     const loop = Animated.loop(Animated.sequence([
@@ -285,7 +293,7 @@ function AppShell() {
     } catch (error) {
       answer = error instanceof Error ? `İşlem tamamlanamadı: ${error.message}` : 'ULTRON şu anda yanıt oluşturamadı.';
     }
-    setMessages(old => old.map(m => m.id === botId ? { id: botId, role: 'assistant', text: answer } : m));
+    setMessages(old => [...old, { id: botId, role: 'assistant', text: answer }]);
     await saveMessage('assistant', answer);
     speak(answer);
     setBusy(false);
@@ -474,7 +482,7 @@ function AppShell() {
               <TextInput value={prompt} onChangeText={setPrompt} placeholder="ULTRON'a mesaj yaz..." placeholderTextColor={muted} style={s.composerInput} multiline/>
               <Pressable style={[s.sendButton,busy&&{opacity:0.55}]} onPress={() => { void send(); }} disabled={busy}><Text style={s.sendButtonText}>{busy?'…':'➤'}</Text></Pressable>
             </View>
-            <View style={s.chatFooter}><Text style={s.chatFooterText}>{online?'Araştırma açık · bulgular yanıtın içinde':'Sohbet geçmişi cihazında saklanır'}</Text><Pressable onPress={()=>setVoice(v=>!v)}><Text style={s.chatFooterAction}>SES {voice?'AÇIK':'KAPALI'}</Text></Pressable></View>
+            <View style={s.chatFooter}><Text style={s.chatFooterText}>{online?'Araştırma açık · bulgular yanıtın içinde':'Sohbet geçmişi cihazında saklanır'}</Text><Pressable onPress={toggleVoice}><Text style={s.chatFooterAction}>SESLENDİRME {voice?'AÇIK':'KAPALI'}</Text></Pressable></View>
           </View>
         </>}
         {tab === 'APPS' && <>
@@ -531,8 +539,8 @@ function AppShell() {
           <Text style={s.groupTitle}>ANA EKRAN GÖRÜNÜMÜ</Text>
           <View style={s.settingChoices}>{([['HOLOGRAM','Boydan hologram'],['FACE','Robotik yüz'],['CORE','Enerji çekirdeği']] as const).map(([mode,label])=><Pressable key={mode} onPress={()=>setVisual(mode)} style={[s.settingChoice,visual===mode&&s.settingChoiceActive]}><Text style={[s.settingChoiceText,visual===mode&&s.settingChoiceTextActive]}>{label}</Text></Pressable>)}</View>
           <Action title="AÇILIŞ ANİMASYONU" sub={introEnabled?'Yaklaşık 2 saniyelik mekanik açılış açık':'Açılış animasyonu kapalı'} onPress={()=>setIntroEnabled(v=>!v)}/>
-          <View style={s.modeNote}><Text style={s.actionTitle}>ULTRON SES PROFİLİ</Text><Text style={s.noteText2}>{voiceLabel}</Text><Text style={s.noteText}>Türkçe sesler arasından mümkünse cihazda çalışan ve erkek olarak etiketlenmiş ses seçilir. Daha tok bir ton için konuşma perdesi düşürülür. Sesin gerçek karakteri Android motoruna bağlıdır.</Text></View>
-          <Action title="ULTRON SESLENDİRME" sub={voice?'Ses açık · tok profil':'Ses kapalı'} onPress={()=>setVoice(v=>!v)}/>
+          <View style={s.modeNote}><Text style={s.actionTitle}>ULTRON SES PROFİLİ</Text><Text style={s.noteText2}>{voiceLabel}</Text><Text style={s.noteText}>ULTRON her yanıtı sohbet ekranında yazılı gösterir. Bu ayar yalnızca yazılı yanıtın ayrıca seslendirilip seslendirilmediğini belirler. Türkçe sesin karakteri Android motoruna bağlıdır.</Text></View>
+          <Action title="ULTRON SESLENDİRME" sub={voice?'Açık · yazılı yanıt + ses':'Kapalı · yalnızca yazılı yanıt'} onPress={toggleVoice}/>
           <Pressable style={s.primary} onPress={()=>speak('Sistemler çevrimiçi. Komutunu bekliyorum.')}><Text style={s.primaryText}>ULTRON SESİNİ DİNLE</Text></Pressable>
           <Action title="İNTERNET ARAŞTIRMASI" sub={online?'Açık':'Kapalı'} onPress={()=>setOnline(v=>!v)}/>
           <Text style={s.groupTitle}>YEREL YAPAY ZEKÂ · CİHAZ ÜZERİNDE</Text>
