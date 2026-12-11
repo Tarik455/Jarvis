@@ -26,8 +26,8 @@ const muted = '#9299a5';
 
 function isResearchRequest(text: string): boolean {
   const value = text.toLocaleLowerCase('tr-TR').trim();
-  return /\\b(araştır|internetten|internette|web'de|webde|google'da|güncel|bugün|şu anki|son dakika|haberleri|kaynak bul|kaynak göster|kaynakları|fiyatı|fiyatlarını|hava durumu|kur\b|döviz|borsa|maç sonucu|canlı skor|ne zaman yayınlan|en son gelişme)/i.test(value)
-    || /\\b(karşılaştır|listele|öner|nereden satın|nerede satılıyor)\\b/i.test(value) && /\\b(güncel|internetten|kaynak|fiyat|ürün|mekan|restoran)\\b/i.test(value);
+  return /\b(araştır|internetten|internette|web'de|webde|google'da|güncel|bugün|şu anki|son dakika|haberleri|kaynak bul|kaynak göster|kaynakları|fiyatı|fiyatlarını|hava durumu|kur\b|döviz|borsa|maç sonucu|canlı skor|ne zaman yayınlan|en son gelişme)/i.test(value)
+    || /\b(karşılaştır|listele|öner|nereden satın|nerede satılıyor)\b/i.test(value) && /\b(güncel|internetten|kaynak|fiyat|ürün|mekan|restoran)\b/i.test(value);
 }
 
 function quickGreeting(text: string): string | null {
