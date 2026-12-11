@@ -383,7 +383,7 @@ function AppShell() {
     try {
       await downloadModel(setModelProgress);
       setModelInstalled(true); setModelStatus('Model indirildi. Şimdi cihazda yükleyebilirsin.');
-      Alert.alert('İndirme tamamlandı', 'Qwen 3.5 0.8B modeli cihaza kaydedildi. Şimdi “Modeli belleğe yükle” seçeneğine dokun.');
+      Alert.alert('İndirme tamamlandı', 'Gemma 4 E4B modeli cihaza kaydedildi. Şimdi “Modeli belleğe yükle” seçeneğine dokun.');
     } catch (error) {
       setModelStatus(error instanceof Error ? error.message : 'Model indirilemedi.');
       Alert.alert('Model indirilemedi', error instanceof Error ? error.message : 'Bağlantını kontrol edip yeniden dene.');
@@ -401,7 +401,7 @@ function AppShell() {
       Alert.alert('Model yüklenemedi', error instanceof Error ? error.message : 'Cihaz belleği yetersiz olabilir.');
     } finally { setModelBusy(false); }
   };
-  const removeModel = () => Alert.alert('Modeli sil', 'Yaklaşık 542 MB model dosyası cihazdan silinecek.', [
+  const removeModel = () => Alert.alert('Modeli sil', 'Yaklaşık 3,65 GB Gemma 4 E4B model dosyası cihazdan silinecek.', [
     { text: 'Vazgeç', style: 'cancel' },
     { text: 'Sil', style: 'destructive', onPress: async () => {
       try { await deleteLocalModel(); setModelInstalled(false); setLocalModelReady(false); setModelStatus('Model silindi.'); }
@@ -636,11 +636,11 @@ function AppShell() {
           <Text style={s.groupTitle}>YEREL YAPAY ZEKÂ · CİHAZ ÜZERİNDE</Text>
           <View style={s.modeNote}>
             <Text style={s.actionTitle}>{MODEL.name}</Text>
-            <Text style={s.actionSub}>Parametre: {MODEL.parameters} · İndirme: {MODEL.sizeLabel} · Tahmini çalışma belleği: 1.2–2 GB · Çalışma: çevrimdışı</Text>
+            <Text style={s.actionSub}>Parametre: {MODEL.parameters} · İndirme: {MODEL.sizeLabel} · Çalışma belleği cihazın GPU/CPU desteğine göre değişir · Çalışma: çevrimdışı</Text>
             <Text style={s.noteText2}>{modelStatus}</Text>
             {modelBusy && <Text style={s.noteText2}>{modelProgress > 0 ? `İndirme: ${Math.round(modelProgress*100)}%` : 'Hazırlanıyor…'}</Text>}
           </View>
-          {!modelInstalled && <Pressable style={s.primary} onPress={installModel} disabled={modelBusy}><Text style={s.primaryText}>{modelBusy?'İNDİRİLİYOR…':'QWEN MODELİNİ İNDİR · 542 MB'}</Text></Pressable>}
+          {!modelInstalled && <Pressable style={s.primary} onPress={installModel} disabled={modelBusy}><Text style={s.primaryText}>{modelBusy?'İNDİRİLİYOR…':'GEMMA 4 E4B'Yİ İNDİR · 3,65 GB'}</Text></Pressable>}
           {modelInstalled && !localModelReady && <Pressable style={s.primary} onPress={activateModel} disabled={modelBusy}><Text style={s.primaryText}>{modelBusy?'YÜKLENİYOR…':'MODELİ BELLEĞE YÜKLE'}</Text></Pressable>}
           {localModelReady && <View style={s.modeNote}><Text style={s.role}>YEREL MOTOR AKTİF</Text><Text style={s.message}>Yanıtlar telefonunda üretiliyor. Araştırma gerektirmeyen sohbetler çevrimdışı kalır; araştırma komutlarında bağlantı otomatik kontrol edilir.</Text><Pressable onPress={async()=>{await unloadLocalModel();setLocalModelReady(false);setModelStatus('Model bellekten çıkarıldı.');}}><Text style={s.delete}>MODELİ BELLEKTEN ÇIKAR</Text></Pressable></View>}
           {modelInstalled && <Pressable style={s.dangerButton} onPress={removeModel}><Text style={s.outlineText}>MODEL DOSYASINI SİL</Text></Pressable>}
