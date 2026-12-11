@@ -618,7 +618,7 @@ function AppShell() {
             <Text style={s.noteText2}>{modelStatus}</Text>
             {modelBusy && <Text style={s.noteText2}>{modelProgress > 0 ? `İndirme: ${Math.round(modelProgress*100)}%` : 'Hazırlanıyor…'}</Text>}
           </View>
-          {!modelInstalled && <Pressable style={s.primary} onPress={installModel} disabled={modelBusy}><Text style={s.primaryText}>{modelBusy?'İNDİRİLİYOR…':'GEMMA 4 E2B'Yİ İNDİR · 2,59 GB'}</Text></Pressable>}
+          {!modelInstalled && <Pressable style={s.primary} onPress={installModel} disabled={modelBusy}><Text style={s.primaryText}>{modelBusy?'İNDİRİLİYOR…':"GEMMA 4 E2B'Yİ İNDİR · 2,59 GB"}</Text></Pressable>}
           {modelInstalled && !localModelReady && <Pressable style={s.primary} onPress={activateModel} disabled={modelBusy}><Text style={s.primaryText}>{modelBusy?'YÜKLENİYOR…':'MODELİ BELLEĞE YÜKLE'}</Text></Pressable>}
           {localModelReady && <View style={s.modeNote}><Text style={s.role}>YEREL MOTOR AKTİF</Text><Text style={s.message}>Yanıtlar telefonunda üretiliyor. Araştırma gerektirmeyen sohbetler çevrimdışı kalır; araştırma komutlarında bağlantı otomatik kontrol edilir.</Text><Pressable onPress={async()=>{await unloadLocalModel();setLocalModelReady(false);setModelStatus('Model bellekten çıkarıldı.');}}><Text style={s.delete}>MODELİ BELLEKTEN ÇIKAR</Text></Pressable></View>}
           {modelInstalled && <Pressable style={s.dangerButton} onPress={removeModel}><Text style={s.outlineText}>MODEL DOSYASINI SİL</Text></Pressable>}
