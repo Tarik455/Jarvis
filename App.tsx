@@ -73,13 +73,14 @@ function AppShell() {
   const [voskBusy, setVoskBusy] = useState(false);
   const [wakeListening, setWakeListening] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState('Uyandırma kapalı.');
+  const pendingVoiceCommand = useRef<string | null>(null);
 
   useEffect(() => {
     UltronVoice.isModelInstalled().then(setVoskInstalled).catch(() => {});
     const wakeSub = UltronVoice.addListener('onWakeWord', () => setVoiceStatus('ULTRON uyandı; komut bekleniyor.'));
     const commandSub = UltronVoice.addListener('onRecognizedText', event => {
       const text = event.text?.trim();
-      if (text) { setPrompt(text); setTab('CHAT'); setVoiceStatus('Komut tanındı.'); }
+      if (text) { pendingVoiceCommand.current = text; setPrompt(text); setTab('CHAT'); setVoiceStatus('Komut tanındı; sohbet yanıtı hazırlanıyor.'); }
     });
     const statusSub = UltronVoice.addListener('onVoiceStatus', event => {
       setVoiceStatus(event.status);
@@ -144,8 +145,8 @@ function AppShell() {
     loop.start();
     return () => loop.stop();
   },[speaking,voicePulse]);
-  const send = async () => {
-    const text = prompt.trim();
+  const send = async (voiceText?: string) => {
+    const text = (voiceText ?? prompt).trim();
     if (!text || busy) return;
     setPrompt(''); setBusy(true); setSources([]);
     const user: Message = { id: Date.now(), role: 'user', text };
@@ -188,6 +189,13 @@ function AppShell() {
     speak(answer);
     setBusy(false);
   };
+
+  useEffect(() => {
+    if (tab !== 'CHAT' || busy || !pendingVoiceCommand.current) return;
+    const command = pendingVoiceCommand.current;
+    pendingVoiceCommand.current = null;
+    void send(command);
+  }, [tab, busy]);
 
   const installModel = async () => {
     if (modelBusy) return;
