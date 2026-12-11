@@ -53,3 +53,10 @@ Bireysel geliştiriciye uygun açık kaynak sherpa-onnx seçeneği ve önemli T�
 ## Gemma E2B notification summaries
 
 The Android notification listener now calls the same process-wide LiteRT-LM Gemma 4 E2B runtime used by chat. Allowed notifications are summarized locally and spoken by Android TTS as soon as inference completes, including while the app UI is in the background. The listener does not create a second model instance while the shared runtime is loaded. Notification access, selected-chat filters, lock-screen privacy checks, and sensitive-code suppression remain in place. If Gemma is unavailable, ULTRON speaks a brief generic failure notice rather than reading the raw notification.
+
+ 
+## ULTRON persona and voice-engine status
+
+Chat and notification summaries share the same original ULTRON personality rules: restrained confidence, dry humor and occasional harmless teasing. The assistant must drop sarcasm for sensitive or serious situations and must not demean the user.
+
+The selected voice direction is the community Pocket TTS Turkish `male_1` voice, with subtle low-frequency depth and metallic processing. The published Pocket TTS Turkish package is currently Python-based; it is not yet an Android-native runtime in this project. The Android app still uses Android system TTS for speech output. A native on-device inference/audio playback integration and DSP effect chain must be implemented and tested before claiming this voice is active. No remote speech service is used as a substitute.
