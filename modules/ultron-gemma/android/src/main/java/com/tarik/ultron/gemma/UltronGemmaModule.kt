@@ -1,6 +1,5 @@
 package com.tarik.ultron.gemma
 
-import android.content.Context
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import com.google.ai.edge.litertlm.Backend
@@ -70,6 +69,13 @@ class UltronGemmaModule : Module() {
             backend = Backend.CPU(),
             cacheDir = cachePath
           ))
+          val memoryInfo = android.app.ActivityManager.MemoryInfo()
+          (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager)
+            .getMemoryInfo(memoryInfo)
+          if (memoryInfo.availMem < 4_000_000_000L) {
+            try { cpuEngine.close() } catch (_: Exception) {}
+            throw IllegalStateException("Bu cihazda CPU modunda Gemma için yeterli boş bellek yok. GPU desteği kullanılamıyor.")
+          }
           try {
             cpuEngine.initialize()
             engine = cpuEngine
