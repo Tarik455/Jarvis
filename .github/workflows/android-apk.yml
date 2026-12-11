@@ -1,7 +1,9 @@
 name: Build ULTRON Android APK
 
 on:
-  # APK builds remain manual-only; automatic push builds are disabled.
+  push:
+    branches: [ultron-mobile]
+    paths: [.github/workflows/android-apk.yml]
   workflow_dispatch:
 
 permissions:
