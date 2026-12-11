@@ -51,6 +51,7 @@ class UltronWakeWordService : Service() {
 
   override fun onCreate() {
     super.onCreate()
+    getSharedPreferences("ultron_runtime_state", MODE_PRIVATE).edit().putBoolean("wake_word_active", false).apply()
     createChannel()
     tts = TextToSpeech(applicationContext) { status ->
       if (status == TextToSpeech.SUCCESS) {
@@ -87,6 +88,7 @@ class UltronWakeWordService : Service() {
     } else {
       startForeground(NOTIFICATION_ID, notification)
     }
+    getSharedPreferences("ultron_runtime_state", MODE_PRIVATE).edit().putBoolean("wake_word_active", true).apply()
     startRecognition()
     return START_STICKY
   }
@@ -177,6 +179,7 @@ class UltronWakeWordService : Service() {
         recognizer = null
         voskModel?.close()
         voskModel = null
+        getSharedPreferences("ultron_runtime_state", MODE_PRIVATE).edit().putBoolean("wake_word_active", false).apply()
         broadcast(ACTION_STATUS, "Dinleme durdu.")
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -224,6 +227,7 @@ class UltronWakeWordService : Service() {
   }
 
   override fun onDestroy() {
+    getSharedPreferences("ultron_runtime_state", MODE_PRIVATE).edit().putBoolean("wake_word_active", false).apply()
     running = false
     worker?.interrupt()
     try { audioRecord?.stop() } catch (_: Exception) {}
