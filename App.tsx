@@ -102,6 +102,8 @@ function AppShell() {
   const [readNotificationsAloud, setReadNotificationsAloud] = useState(false);
   const [whatsAppChatCandidates, setWhatsAppChatCandidates] = useState<string[]>([]);
   const [selectedWhatsAppChats, setSelectedWhatsAppChats] = useState<string[]>([]);
+  const [instagramDmCandidates, setInstagramDmCandidates] = useState<string[]>([]);
+  const [selectedInstagramDms, setSelectedInstagramDms] = useState<string[]>([]);
   const [lastNotificationText, setLastNotificationText] = useState('Henüz bildirim alınmadı.');
   const pendingVoiceCommand = useRef<string | null>(null);
 
@@ -127,6 +129,9 @@ function AppShell() {
       if (event.packageName === 'com.whatsapp' || event.packageName === 'com.whatsapp.w4b') {
         UltronVoice.getWhatsAppChatCandidates().then(setWhatsAppChatCandidates).catch(() => {});
       }
+      if (event.packageName === 'com.instagram.android') {
+        UltronVoice.getInstagramDmCandidates().then(setInstagramDmCandidates).catch(() => {});
+      }
     });
     const dictationSub = UltronVoice.addListener('onDictationResult', event => {
       const recognized = event.text?.trim();
@@ -150,6 +155,8 @@ function AppShell() {
       UltronVoice.getNotificationReadAloud().then(setReadNotificationsAloud).catch(() => {});
       UltronVoice.getWhatsAppChatCandidates().then(setWhatsAppChatCandidates).catch(() => {});
       UltronVoice.getSelectedWhatsAppChats().then(setSelectedWhatsAppChats).catch(() => {});
+      UltronVoice.getInstagramDmCandidates().then(setInstagramDmCandidates).catch(() => {});
+      UltronVoice.getSelectedInstagramDms().then(setSelectedInstagramDms).catch(() => {});
       UltronVoice.consumeWakeChatRequest().then(openChat => {
         if (openChat) setTab('CHAT');
       }).catch(() => {});
@@ -213,6 +220,12 @@ function AppShell() {
     NavigationBar.setVisibilityAsync('hidden').catch(() => {});
     return () => { NavigationBar.setVisibilityAsync('visible').catch(() => {}); };
   }, []);
+
+  useEffect(() => {
+    if (settingsReady && voiceIdentifier) {
+      UltronVoice.setNotificationVoiceIdentifier(voiceIdentifier).catch(() => {});
+    }
+  }, [settingsReady, voiceIdentifier]);
 
   useEffect(() => {
     if (!settingsReady || !introEnabled) return;
@@ -573,6 +586,25 @@ function AppShell() {
                 UltronVoice.setSelectedWhatsAppChats(next).catch(() => {
                   setSelectedWhatsAppChats(selectedWhatsAppChats);
                   Alert.alert("Ayar kaydedilemedi", "WhatsApp sohbet seçimi kaydedilemedi.");
+                });
+              }}>
+                <Text style={{color:selected?red:"#777d87",fontSize:18,width:24}}>{selected?"☑":"□"}</Text>
+                <Text style={s.actionTitle}>{chat}</Text>
+                <Text style={[s.noteText2,{marginLeft:"auto"}]}>{selected?"OKUNACAK":"KAPALI"}</Text>
+              </Pressable>;
+            })}
+          <Text style={s.groupTitle}>INSTAGRAM’DA SESLİ OKUNACAK DM’LER</Text>
+          <Text style={s.noteText2}>Instagram DM gönderenleri, bildirimleri geldikçe burada listelenir. Yalnızca seçtiğin kişilerden gelen mesajlar seslendirilir.</Text>
+          {instagramDmCandidates.length === 0
+            ? <View style={s.modeNote}><Text style={s.noteText2}>Henüz Instagram DM bildirimi algılanmadı. Bir DM bildirimi geldiğinde gönderen burada listelenecek.</Text></View>
+            : instagramDmCandidates.map(chat => {
+              const selected = selectedInstagramDms.includes(chat);
+              return <Pressable key={chat} style={s.noteCard} onPress={() => {
+                const next = selected ? selectedInstagramDms.filter(item => item !== chat) : [...selectedInstagramDms, chat];
+                setSelectedInstagramDms(next);
+                UltronVoice.setSelectedInstagramDms(next).catch(() => {
+                  setSelectedInstagramDms(selectedInstagramDms);
+                  Alert.alert('Ayar kaydedilemedi', 'Instagram DM seçimi kaydedilemedi.');
                 });
               }}>
                 <Text style={{color:selected?red:"#777d87",fontSize:18,width:24}}>{selected?"☑":"□"}</Text>

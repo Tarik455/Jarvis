@@ -255,6 +255,32 @@ class UltronVoiceModule : Module() {
       context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE).getBoolean("read_aloud", false)
     }
 
+    AsyncFunction("getInstagramDmCandidates") {
+      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction emptyList<String>()
+      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        .getStringSet("instagram_dm_candidates", emptySet())?.toList()?.sorted() ?: emptyList()
+    }
+
+    AsyncFunction("getSelectedInstagramDms") {
+      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction emptyList<String>()
+      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        .getStringSet("instagram_selected_dms", emptySet())?.toList()?.sorted() ?: emptyList()
+    }
+
+    AsyncFunction("setSelectedInstagramDms") { chats: List<String> ->
+      val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
+      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        .edit().putStringSet("instagram_selected_dms", chats.filter { it.isNotBlank() }.toSet()).apply()
+      true
+    }
+
+    AsyncFunction("setNotificationVoiceIdentifier") { identifier: String ->
+      val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
+      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        .edit().putString("ultron_tts_voice_identifier", identifier).apply()
+      true
+    }
+
     AsyncFunction("getWhatsAppChatCandidates") {
       val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction emptyList<String>()
       context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)

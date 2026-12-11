@@ -25,7 +25,10 @@ class UltronNotificationListenerService : NotificationListenerService() {
     super.onCreate()
     tts = TextToSpeech(applicationContext) { status ->
       ttsReady = status == TextToSpeech.SUCCESS
-      if (ttsReady) tts?.language = Locale("tr", "TR")
+      if (ttsReady) {
+        tts?.language = Locale("tr", "TR")
+        applyUltronVoice()
+      }
     }
   }
 
@@ -44,7 +47,13 @@ class UltronNotificationListenerService : NotificationListenerService() {
     sendBroadcast(event)
 
     val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-    val isInstagramDm = sbn.packageName == "com.instagram.android" && isMessageNotification(sbn)
+    val isInstagram = sbn.packageName == "com.instagram.android"
+    val isInstagramDm = isInstagram && isMessageNotification(sbn)
+    if (isInstagramDm && title.isNotBlank()) {
+      val knownChats = prefs.getStringSet("instagram_dm_candidates", emptySet())?.toMutableSet() ?: mutableSetOf()
+      knownChats.add(title)
+      prefs.edit().putStringSet("instagram_dm_candidates", knownChats).apply()
+    }
     val isWhatsApp = sbn.packageName == "com.whatsapp" || sbn.packageName == "com.whatsapp.w4b"
     val isCall = sbn.notification.category == android.app.Notification.CATEGORY_CALL
     if (isWhatsApp && title.isNotBlank() && isMessageNotification(sbn)) {
@@ -53,8 +62,10 @@ class UltronNotificationListenerService : NotificationListenerService() {
       prefs.edit().putStringSet("whatsapp_chat_candidates", knownChats).apply()
     }
     val selectedChats = prefs.getStringSet("whatsapp_selected_chats", emptySet()) ?: emptySet()
+    val selectedInstagramChats = prefs.getStringSet("instagram_selected_dms", emptySet()) ?: emptySet()
     val isSelectedWhatsAppChat = isWhatsApp && title in selectedChats && isMessageNotification(sbn)
-    val allowedToRead = isInstagramDm || isSelectedWhatsAppChat || isCall
+    val isSelectedInstagramDm = isInstagramDm && title in selectedInstagramChats
+    val allowedToRead = isSelectedInstagramDm || isSelectedWhatsAppChat || isCall
     if (allowedToRead && prefs.getBoolean("read_aloud", false) && !isDeviceLocked() && !sensitive.containsMatchIn(title + " " + text)) {
       val key = sbn.key + ":" + sbn.postTime
       if (key != lastSpokenKey) {
@@ -62,6 +73,24 @@ class UltronNotificationListenerService : NotificationListenerService() {
         val summary = if (isCall) "Gelen arama var. ${title.ifBlank { "Arayan kişi" }}." else summarize(appLabel, title, text)
         if (ttsReady) tts?.speak(summary, TextToSpeech.QUEUE_ADD, null, key)
       }
+    }
+  }
+
+  private fun applyUltronVoice() {
+    val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+    val selectedIdentifier = prefs.getString("ultron_tts_voice_identifier", null)?.trim().orEmpty()
+    if (selectedIdentifier.isBlank()) return
+    val voices = tts?.voices ?: return
+    val selectedVoice = voices.firstOrNull { voice ->
+      voice.name == selectedIdentifier ||
+        selectedIdentifier.endsWith(":" + voice.name) ||
+        selectedIdentifier.endsWith(voice.name)
+    }
+    if (selectedVoice != null) {
+      try {
+        tts?.voice = selectedVoice
+        tts?.language = Locale("tr", "TR")
+      } catch (_: Exception) { }
     }
   }
 
