@@ -18,9 +18,9 @@ curl --fail --location --retry 4 --retry-all-errors "$UPSTREAM/vendor/PocketTTS.
 # Adapt the pinned Android exporter to Pocket TTS 3.3's public module layout/API.
 # v3.1 moved text conditioning out of conditioners.base and changed prepare() to return tokens directly.
 sed -i \
-  -e '/from pocket_tts\\.conditioners\\.base import TokenizedText/d' \
+  -e '/from pocket_tts\.conditioners\.base import TokenizedText/d' \
   -e 's/DEFAULT_LSD_DECODE_STEPS/DEFAULT_SAMPLER_DECODE_STEPS/g' \
-  -e 's/prepared\\.tokens/prepared/g' \
+  -e 's/prepared\.tokens/prepared/g' \
   -e 's/TokenizedText(tokens)/tokens/g' \
   "$WORK/export_onnx.py"
 curl --fail --location --retry 4 --retry-all-errors "$UPSTREAM/scripts/build_model_pack.py" -o "$WORK/build_model_pack.py"
