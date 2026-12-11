@@ -38,7 +38,8 @@
           "forceCxx20": true,
           "enableOpenCL": false
         }
-      ]
+      ],
+      "./plugins/withUltronVoice"
     ],
     "newArchEnabled": true
   }
