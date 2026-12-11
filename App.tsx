@@ -195,7 +195,7 @@ function AppShell() {
     const command = pendingVoiceCommand.current;
     pendingVoiceCommand.current = null;
     void send(command);
-  }, [tab, busy]);
+  }, [tab, busy, prompt]);
 
   const installModel = async () => {
     if (modelBusy) return;
