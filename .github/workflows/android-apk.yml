@@ -1,9 +1,7 @@
 name: Build ULTRON Android APK
 
 on:
-  push:
-    branches: [ultron-mobile]
-    paths: [app.json]
+  # Manual-only: future APK builds require an explicit user request.
   workflow_dispatch:
 
 permissions:
