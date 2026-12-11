@@ -105,7 +105,7 @@ class UltronWakeWordService : Service() {
           val count = recorder.read(buffer, 0, buffer.size)
           if (count <= 0) continue
           val current = recognizer ?: break
-          if (speaking || pausedByApp) {
+          if (speaking || UltronSpeechRuntime.isSpeaking || pausedByApp) {
             resetRecognizerRequested = true
             continue
           }
