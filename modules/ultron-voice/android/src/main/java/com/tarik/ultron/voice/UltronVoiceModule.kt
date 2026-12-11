@@ -364,6 +364,13 @@ class UltronVoiceModule : Module() {
       true
     }
 
+    AsyncFunction("setWakeWordPaused") { paused: Boolean ->
+      val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
+      val action = if (paused) UltronWakeWordService.ACTION_PAUSE else UltronWakeWordService.ACTION_RESUME
+      context.startService(Intent(context, UltronWakeWordService::class.java).setAction(action))
+      true
+    }
+
     AsyncFunction("consumeWakeChatRequest") {
       val activity = appContext.currentActivity ?: return@AsyncFunction false
       val shouldOpenChat = activity.intent?.getBooleanExtra("ultron_open_chat", false) == true
