@@ -247,8 +247,14 @@ function AppShell() {
 
   const speak = (text: string) => {
     if (!voice) return;
+    const pauseWakeListener = wakeListening;
+    if (pauseWakeListener) UltronVoice.setWakeWordPaused(true).catch(() => {});
+    const finishSpeech = () => {
+      setSpeaking(false);
+      if (pauseWakeListener) UltronVoice.setWakeWordPaused(false).catch(() => {});
+    };
     setSpeaking(true);
-    Speech.speak(text, { language: 'tr-TR', ...(voiceIdentifier ? { voice: voiceIdentifier } : {}), rate: 0.86, pitch: 0.72, onDone: () => setSpeaking(false), onStopped: () => setSpeaking(false), onError: () => setSpeaking(false) });
+    Speech.speak(text, { language: 'tr-TR', ...(voiceIdentifier ? { voice: voiceIdentifier } : {}), rate: 0.86, pitch: 0.72, onDone: finishSpeech, onStopped: finishSpeech, onError: finishSpeech });
   };
 
   const toggleVoice = () => {
