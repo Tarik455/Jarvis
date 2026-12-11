@@ -1,7 +1,8 @@
 name: Build ULTRON Android APK
 
 on:
-  # Manual-only after the explicitly requested build trigger.
+  push:
+    branches: [ultron-mobile]
   workflow_dispatch:
 
 permissions:
