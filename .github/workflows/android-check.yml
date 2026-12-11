@@ -1,7 +1,7 @@
 name: Android project checks
 on:
   push:
-    branches: [main, ultron-mobile]
+    branches: [main, ultron-mobile, ultron-chat-speed-text]
   pull_request:
     branches: [main]
 jobs:
