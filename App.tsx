@@ -23,6 +23,24 @@ const dbPromise = SQLite.openDatabaseAsync('ultron.db');
 const red = '#FF0000';
 const muted = '#9299a5';
 
+
+function isResearchRequest(text: string): boolean {
+  const value = text.toLocaleLowerCase('tr-TR').trim();
+  return /\\b(araştır|internetten|internette|web'de|webde|google'da|güncel|bugün|şu anki|son dakika|haberleri|kaynak bul|kaynak göster|kaynakları|fiyatı|fiyatlarını|hava durumu|kur\b|döviz|borsa|maç sonucu|canlı skor|ne zaman yayınlan|en son gelişme)/i.test(value)
+    || /\\b(karşılaştır|listele|öner|nereden satın|nerede satılıyor)\\b/i.test(value) && /\\b(güncel|internetten|kaynak|fiyat|ürün|mekan|restoran)\\b/i.test(value);
+}
+
+function quickGreeting(text: string): string | null {
+  const value = text.toLocaleLowerCase('tr-TR').trim().replace(/[!?.,…]+$/g, '');
+  if (/^(naber|ne haber|nasılsın|nasil sin|iyi misin|selam|merhaba|hey|günaydın|iyi akşamlar|iyi geceler)$/.test(value)) {
+    if (/^(selam|merhaba|hey)$/.test(value)) return 'Selam. Buradayım. Nasıl yardımcı olayım?';
+    if (/^(günaydın)$/.test(value)) return 'Günaydın. Sistemlerim hazır. Bugün ne yapıyoruz?';
+    if (/^(iyi akşamlar|iyi geceler)$/.test(value)) return 'İyi akşamlar. Buradayım; nasıl yardımcı olayım?';
+    return 'İyidir, sistemlerim hazır. Sende neler oluyor?';
+  }
+  return null;
+}
+
 async function initDb() {
   const db = await dbPromise;
   await db.execAsync('CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP); CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP);');
@@ -100,10 +118,24 @@ function AppShell() {
       setVisual(saved.visualMode);
       setIntroEnabled(saved.introEnabled);
     }).catch(() => {}).finally(() => setSettingsReady(true));
-    getInstalledModelPath().then(path => {
+    let active = true;
+    getInstalledModelPath().then(async path => {
+      if (!active) return;
       setModelInstalled(!!path);
-      if (path) setModelStatus('Model cihazda hazır. Yüklemek için butona dokun.');
+      if (path) {
+        setModelStatus('Model belleğe yükleniyor…');
+        try {
+          await loadLocalModel(path);
+          if (active) {
+            setLocalModelReady(true);
+            setModelStatus('ULTRON yerel zekâsı aktif.');
+          }
+        } catch (error) {
+          if (active) setModelStatus(error instanceof Error ? error.message : 'Model otomatik yüklenemedi. Ayarlardan tekrar deneyebilirsin.');
+        }
+      }
     }).catch(() => {});
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -178,7 +210,8 @@ function AppShell() {
     let results: WebSource[] = [];
     try {
       let researchContext = '';
-      if (online) {
+      const researchRequested = online && isResearchRequest(text);
+      if (researchRequested) {
         results = await searchWeb(text);
         setSources(results);
         researchContext = results.map((item, i) => `[Kaynak ${i + 1}] ${item.title}\n${item.extract}\nURL: ${item.url}`).join('\n\n');
@@ -186,7 +219,7 @@ function AppShell() {
       }
       if (localModelReady) {
         const history = messages.slice(-8).map(m => ({ role: m.role, content: m.text })) as { role: 'user' | 'assistant'; content: string }[];
-        const userContent = online
+        const userContent = researchRequested
           ? `Kullanıcının sorusu: ${text}\n\nİnternet araştırma sonuçları:\n${researchContext}\n\nGörevin: Bu kaynakları tek bir doğal, sohbet tarzı Türkçe yanıtta sentezle. Arama sonuçlarını ham liste olarak tekrarlama. Kaynakların desteklediği iddiaların sonuna [1], [2] gibi numaralar koy. Kaynakta olmayan bilgiyi uydurma; çelişki ve belirsizlikleri açıkça belirt. Yanıtın sonunda ayrı bir bağlantı kataloğu oluşturma.`
           : text;
         answer = await askLocalModel([
@@ -195,12 +228,12 @@ function AppShell() {
           { role: 'user', content: userContent },
         ]);
         if (!answer.trim()) answer = 'Yanıt oluşturamadım. Sorunu biraz farklı ifade ederek tekrar deneyebilir misin?';
-      } else if (online) {
+      } else if (researchRequested) {
         answer = results.length
           ? 'Araştırmayı tamamladım ve bulduğum kaynakları konuşmaya ekledim. Ancak bunları doğal bir yanıt hâlinde sentezleyebilmem için Ayarlar bölümünden yerel yapay zekâ modelini indirip belleğe yüklemen gerekiyor. Şimdilik bulguların kısa özeti:\n\n' + results.slice(0,3).map((item,i)=>'• '+item.title+': '+item.extract).join('\n\n')
           : 'Bu sorgu için güvenilir ve kullanılabilir bir arama sonucu bulamadım. Daha belirgin bir arama ifadesi deneyebilirsin.';
       } else {
-        answer = 'Yerel ULTRON modeli henüz yüklenmedi. Ayarlar > Yerel yapay zekâ bölümünden yaklaşık 542 MB modeli indirip yükle. Model yüklendikten sonra sohbet internet olmadan cihazında çalışır.';
+        answer = quickGreeting(text) ?? 'ULTRON modeli henüz hazır değil. Ayarlar bölümünden yerel modeli indirip yüklediğinde seninle doğal şekilde sohbet edebileceğim.';
       }
     } catch (error) {
       answer = error instanceof Error ? `İşlem tamamlanamadı: ${error.message}` : 'ULTRON şu anda yanıt oluşturamadı.';
