@@ -273,7 +273,7 @@ function AppShell() {
         if (!results.length) researchContext = 'Arama sağlayıcısı bu sorgu için sonuç döndürmedi.';
       }
       if (localModelReady) {
-        const history = messages.slice(-8).map(m => ({ role: m.role, content: m.text })) as { role: 'user' | 'assistant'; content: string }[];
+        const history = messages.slice(-4).map(m => ({ role: m.role, content: m.text })) as { role: 'user' | 'assistant'; content: string }[];
         const userContent = researchRequested
           ? `Kullanıcının sorusu: ${text}\n\nİnternet araştırma sonuçları:\n${researchContext}\n\nGörevin: Bu kaynakları tek bir doğal, sohbet tarzı Türkçe yanıtta sentezle. Arama sonuçlarını ham liste olarak tekrarlama. Kaynakların desteklediği iddiaların sonuna [1], [2] gibi numaralar koy. Kaynakta olmayan bilgiyi uydurma; çelişki ve belirsizlikleri açıkça belirt. Yanıtın sonunda ayrı bir bağlantı kataloğu oluşturma.`
           : text;
