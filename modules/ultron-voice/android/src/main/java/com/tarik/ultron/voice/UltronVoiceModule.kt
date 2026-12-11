@@ -201,6 +201,25 @@ class UltronVoiceModule : Module() {
       context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE).getBoolean("read_aloud", false)
     }
 
+    AsyncFunction("getWhatsAppChatCandidates") {
+      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction emptyList<String>()
+      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        .getStringSet("whatsapp_chat_candidates", emptySet())?.toList()?.sorted() ?: emptyList()
+    }
+
+    AsyncFunction("getSelectedWhatsAppChats") {
+      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction emptyList<String>()
+      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        .getStringSet("whatsapp_selected_chats", emptySet())?.toList()?.sorted() ?: emptyList()
+    }
+
+    AsyncFunction("setSelectedWhatsAppChats") { chats: List<String> ->
+      val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
+      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        .edit().putStringSet("whatsapp_selected_chats", chats.filter { it.isNotBlank() }.toSet()).apply()
+      true
+    }
+
     AsyncFunction("getInstalledApps") {
       val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction emptyList<Map<String, String>>()
       val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
