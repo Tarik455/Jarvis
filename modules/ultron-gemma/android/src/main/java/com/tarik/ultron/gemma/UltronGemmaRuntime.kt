@@ -107,16 +107,18 @@ object UltronGemmaRuntime {
     context: Context,
     systemPrompt: String,
     history: List<Message>,
-    finalPrompt: String
+    finalPrompt: String,
+    maxOutputTokens: Int = 256,
+    temperature: Double = 0.7
   ): String = synchronized(lock) {
     ensureLoaded(context)
     val activeEngine = engine ?: throw IllegalStateException("Gemma belleğe yüklenmedi.")
     val config = ConversationConfig(
       systemInstruction = Contents.of(systemPrompt),
       initialMessages = history,
-      samplerConfig = SamplerConfig(topK = 30, topP = 0.9, temperature = 0.45),
+      samplerConfig = SamplerConfig(topK = 30, topP = 0.9, temperature = temperature),
       thinkingConfig = ThinkingConfig(enableThinking = false, thinkingTokenBudget = 0),
-      maxOutputToken = 112
+      maxOutputToken = maxOutputTokens
     )
     activeEngine.createConversation(config).use { conversation ->
       conversation.sendMessage(finalPrompt).text.trim()
@@ -136,7 +138,7 @@ object UltronGemmaRuntime {
     } else {
       "Uygulama: $app\nGönderen: ${sender.ifBlank { app }}\nBildirim metni: ${message.ifBlank { "İçerik gösterilmiyor." }}\nBunu doğal, kısa bir sesli bildirim özetine dönüştür."
     }
-    val result = generate(context, system, emptyList(), prompt)
+    val result = generate(context, system, emptyList(), prompt, 96, 0.35)
       .replace(Regex("<think>[\\s\\S]*?</think>", RegexOption.IGNORE_CASE), "")
       .replace(Regex("<analysis>[\\s\\S]*?</analysis>", RegexOption.IGNORE_CASE), "")
       .replace(Regex("\\s+"), " ")
