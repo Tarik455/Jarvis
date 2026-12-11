@@ -4,7 +4,6 @@ import {
   Alert, Platform, KeyboardAvoidingView, Keyboard, Animated, PanResponder, PermissionsAndroid, AppState
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as Speech from 'expo-speech';
 import { SvgUri } from 'react-native-svg';
 import * as Calendar from 'expo-calendar';
 import * as Notifications from 'expo-notifications';
@@ -79,7 +78,7 @@ function AppShell() {
   const voicePulse = useRef(new Animated.Value(1)).current;
   const [voice, setVoice] = useState(true);
   const [voiceIdentifier, setVoiceIdentifier] = useState<string | undefined>(undefined);
-  const [voiceLabel, setVoiceLabel] = useState('Türkçe ses aranıyor…');
+  const [voiceLabel, setVoiceLabel] = useState('Ortak yerel Türkçe ses motoru');
   const [visual, setVisual] = useState<'FACE' | 'CORE' | 'HOLOGRAM'>('HOLOGRAM');
   const [introEnabled, setIntroEnabled] = useState(true);
   const [introVisible, setIntroVisible] = useState(false);
@@ -201,19 +200,7 @@ function AppShell() {
   }, [voice, visual, introEnabled, voiceIdentifier, settingsReady]);
 
   useEffect(() => {
-    let active = true;
-    Speech.getAvailableVoicesAsync().then(voices => {
-      if (!active) return;
-      const turkish = voices.filter(v => v.language?.toLowerCase().startsWith('tr'));
-      const local = turkish.filter(v => !(v as typeof v & { networkConnectionRequired?: boolean }).networkConnectionRequired);
-      const pool = local.length ? local : turkish;
-      const chosen = pool.find(v => /male|erkek/i.test(v.name + ' ' + v.identifier)) ?? pool[0];
-      if (chosen) {
-        setVoiceIdentifier(current => current || chosen.identifier);
-        setVoiceLabel(chosen.name + ((chosen as typeof chosen & { networkConnectionRequired?: boolean }).networkConnectionRequired ? ' · çevrimiçi' : ' · cihazda'));
-      } else setVoiceLabel('Türkçe ses paketi bulunamadı');
-    }).catch(() => { if (active) setVoiceLabel('Android varsayılan sesi kullanılacak'); });
-    return () => { active = false; };
+    setVoiceLabel('Ortak yerel Türkçe ses motoru · metalik ses işleme');
   }, []);
 
   useEffect(() => {
@@ -221,12 +208,6 @@ function AppShell() {
     NavigationBar.setVisibilityAsync('hidden').catch(() => {});
     return () => { NavigationBar.setVisibilityAsync('visible').catch(() => {}); };
   }, []);
-
-  useEffect(() => {
-    if (settingsReady && voiceIdentifier) {
-      UltronVoice.setNotificationVoiceIdentifier(voiceIdentifier).catch(() => {});
-    }
-  }, [settingsReady, voiceIdentifier]);
 
   useEffect(() => {
     if (!settingsReady || !introEnabled) return;
@@ -250,17 +231,16 @@ function AppShell() {
     if (!voice) return;
     const pauseWakeListener = wakeListening;
     if (pauseWakeListener) UltronVoice.setWakeWordPaused(true).catch(() => {});
-    const finishSpeech = () => {
+    setSpeaking(true);
+    void UltronVoice.speak(text).catch(() => {}).finally(() => {
       setSpeaking(false);
       if (pauseWakeListener) UltronVoice.setWakeWordPaused(false).catch(() => {});
-    };
-    setSpeaking(true);
-    Speech.speak(text, { language: 'tr-TR', ...(voiceIdentifier ? { voice: voiceIdentifier } : {}), rate: 0.86, pitch: 0.72, onDone: finishSpeech, onStopped: finishSpeech, onError: finishSpeech });
+    });
   };
 
   const toggleVoice = () => {
     if (voice) {
-      Speech.stop();
+      UltronVoice.stopSpeaking().catch(() => {});
       setSpeaking(false);
     }
     setVoice(!voice);
