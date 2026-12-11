@@ -2,17 +2,17 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { UltronGemma } from '../../modules/ultron-gemma';
 
 export const MODEL = {
-  id: 'gemma-4-e4b-it-litertlm',
-  name: 'Gemma 4 E4B · LiteRT-LM',
-  parameters: 'E4B',
-  sizeLabel: '3.65 GB',
-  sizeBytes: 3_650_000_000,
-  url: 'https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm',
+  id: 'gemma-4-e2b-it-litertlm',
+  name: 'Gemma 4 E2B · LiteRT-LM',
+  parameters: 'E2B',
+  sizeLabel: '2.59 GB',
+  sizeBytes: 2_583_000_000,
+  url: 'https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm',
   filename: 'gemma-4-e4b-it.litertlm',
 };
 
 const modelUri = () => `${FileSystem.documentDirectory}models/${MODEL.filename}`;
-const MIN_MODEL_BYTES = 3_400_000_000;
+const MIN_MODEL_BYTES = 2_500_000_000;
 const LEGACY_QWEN_FILES = ['qwen3.5-2b-q4_k_m.gguf', 'qwen3.5-0.8b-q4_k_m.gguf'];
 let loaded = false;
 
@@ -86,7 +86,7 @@ export async function downloadModel(onProgress: (progress: number) => void) {
 export async function loadLocalModel(path?: string) {
   if (loaded && await UltronGemma.isModelLoaded()) return true;
   const modelPath = path ?? await getInstalledModelPath();
-  if (!modelPath) throw new Error('Önce Gemma 4 E4B modelini indirmen gerekiyor.');
+  if (!modelPath) throw new Error('Önce Gemma 4 E2B modelini indirmen gerekiyor.');
   await UltronGemma.loadModel(modelPath);
   loaded = true;
   return true;
