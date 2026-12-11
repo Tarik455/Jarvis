@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.tarik.ultron.voice'
+version = '1.0.0'
+
+android {
+  namespace "com.tarik.ultron.voice"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  implementation "com.alphacephei:vosk-android:0.3.47"
+  implementation "androidx.core:core-ktx:1.13.1"
+}
