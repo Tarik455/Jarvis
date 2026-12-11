@@ -120,6 +120,18 @@ function AppShell() {
   }, []);
 
   useEffect(() => {
+    const refreshNotificationAccess = () => {
+      UltronVoice.hasNotificationAccess().then(setNotificationAccess).catch(() => {});
+      UltronVoice.getNotificationReadAloud().then(setReadNotificationsAloud).catch(() => {});
+    };
+    refreshNotificationAccess();
+    const appStateSub = AppState.addEventListener('change', state => {
+      if (state === 'active') refreshNotificationAccess();
+    });
+    return () => appStateSub.remove();
+  }, []);
+
+  useEffect(() => {
     readSettings().then(saved => {
       setOnline(saved.onlineResearch);
       setVoice(saved.voiceEnabled);
@@ -502,7 +514,7 @@ function AppShell() {
           <View style={s.modeNote}>
             <Text style={s.actionTitle}>ULTRON BİLDİRİM ASİSTANI</Text>
             <Text style={s.noteText2}>{notificationAccess ? 'Android bildirim erişimi açık' : 'Android bildirim erişimi henüz verilmedi'}</Text>
-            <Text style={s.noteText}>Bu izin, seçtiğin değil cihazdaki uygulamalardan gelen bildirimlerin içeriğini ULTRON’un görmesine imkân verir. Bildirimler cihazda işlenir. Hassas doğrulama ve güvenlik kodlarını sesli okumaz. Ekran kilitliyken bildirimleri seslendirmez. İzni Android ayarlarından istediğin zaman kapatabilirsin.</Text>
+            <Text style={s.noteText}>Bu izin, cihazdaki uygulamalardan gelen bildirimlerin içeriğini ULTRON’un görmesine imkân verir. İçerik cihazda anlık işlenir; ULTRON tarafından kalıcı olarak kaydedilmez veya sunucuya gönderilmez. Hassas doğrulama ve güvenlik kodlarını sesli okumaz. Ekran kilitliyken bildirimleri seslendirmez. İzni Android ayarlarından istediğin zaman kapatabilirsin.</Text>
             <Text style={s.noteText2}>Son alınan bildirim: {lastNotificationText}</Text>
           </View>
           <Pressable style={s.primary} onPress={() => UltronVoice.openNotificationAccessSettings().catch(() => Alert.alert('Ayarlar açılamadı', 'Android bildirim erişimi ayarları açılamadı.'))}>
