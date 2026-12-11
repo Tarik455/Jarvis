@@ -1,0 +1,19 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.tarik.ultron.gemma'
+version = '1.0.0'
+
+android {
+  namespace "com.tarik.ultron.gemma"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  implementation "com.google.ai.edge.litertlm:litertlm-android:0.19.1"
+}
