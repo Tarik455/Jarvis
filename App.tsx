@@ -350,7 +350,7 @@ function AppShell() {
         <Animated.View style={[s.introPlate,s.introPlateTop,{transform:[{translateY:introProgress.interpolate({inputRange:[0,1],outputRange:[-105,0]})}]}]}/>
         <Animated.View style={[s.introPlate,s.introPlateLeft,{transform:[{translateX:introProgress.interpolate({inputRange:[0,1],outputRange:[-120,0]})}]}]}/>
         <Animated.View style={[s.introPlate,s.introPlateRight,{transform:[{translateX:introProgress.interpolate({inputRange:[0,1],outputRange:[120,0]})}]}]}/>
-        <Animated.View style={[s.introCore,{opacity:introProgress.interpolate({inputRange:[0.25,0.65,1],outputRange:[0,1,1]})},transform:[{scale:introProgress.interpolate({inputRange:[0,0.7,1],outputRange:[0.2,1.15,1]})}]}]}><Text style={s.introCoreText}>U</Text></Animated.View>
+        <Animated.View style={[s.introCore,{opacity:introProgress.interpolate({inputRange:[0.25,0.65,1],outputRange:[0,1,1]}),transform:[{scale:introProgress.interpolate({inputRange:[0,0.7,1],outputRange:[0.2,1.15,1]})}]}]}><Text style={s.introCoreText}>U</Text></Animated.View>
         <Animated.View style={[s.introPlate,s.introPlateBottom,{transform:[{translateY:introProgress.interpolate({inputRange:[0,1],outputRange:[105,0]})}]}]}/>
       </View>
       <Text style={s.introLogo}>ULTRON</Text><Text style={s.introReady}>SYSTEM ONLINE</Text>
