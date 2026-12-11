@@ -25,7 +25,7 @@ class UltronVoiceModule : Module() {
 
     OnCreate {
       val context = appContext.reactContext?.applicationContext ?: return@OnCreate
-      receiver = object : BroadcastReceiver() {
+      val eventReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
           when (intent?.action) {
             UltronWakeWordService.ACTION_WAKE -> sendEvent("onWakeWord", mapOf("phrase" to "Ultron"))
@@ -39,13 +39,14 @@ class UltronVoiceModule : Module() {
         addAction(UltronWakeWordService.ACTION_COMMAND)
         addAction(UltronWakeWordService.ACTION_STATUS)
       }
-      ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+      receiver = eventReceiver
+      ContextCompat.registerReceiver(context, eventReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     OnDestroy {
       val context = appContext.reactContext?.applicationContext
-      if (context != null && receiver != null) {
-        try { context.unregisterReceiver(receiver) } catch (_: Exception) {}
+      if (context != null) {
+        receiver?.let { try { context.unregisterReceiver(it) } catch (_: Exception) {} }
       }
       receiver = null
     }
