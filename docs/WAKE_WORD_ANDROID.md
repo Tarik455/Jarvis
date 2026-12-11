@@ -17,6 +17,7 @@ Kaynaklar:
 
 ## Android servis gereksinimleri
 - Native Android foreground service; görünür ve kalıcı bildirim.
+- Uyandırma algılanınca kalıcı bildirim "Uyandı" durumuna geçer; bildirime dokunmak ULTRON'u doğrudan sohbet sekmesinde açar. Android, uygulamanın arka plandayken kendi kendine ekran açmasını güvenlik nedeniyle engelleyebilir.
 - RECORD_AUDIO ve Android sürümüne uygun microphone foreground-service izinleri.
 - Kullanıcı uygulama içinden başlatır; bildirimden veya uygulamadan durdurabilir.
 - Force-stop, pil tasarrufu üretici ayarları ve yeniden başlatma sonrasında Android kısıtları nedeniyle kesintisiz çalışma garanti edilemez.
@@ -24,4 +25,4 @@ Kaynaklar:
 - iOS'ta genel amaçlı kesintisiz arka plan mikrofon dinleme desteklenmez.
 
 ## Durum
-Bu belge mimariyi ve model dil kısıtını açıklar. Android foreground service, sherpa-onnx native entegrasyonu, Türkçe "Ultron" algılama modeli ve gerçek cihaz testleri henüz tamamlanmamıştır. Bunlar doğrulanmadan özellik hazır veya APK'ya dahil olarak sunulmayacaktır.
+Vosk tabanlı Android foreground service ve Türkçe model entegrasyonu kodda mevcut. Kalıcı bildirime sohbeti açan bir dokunma eylemi eklendi. Arka plan/ekran kapalı davranışı, Android sürümüne ve cihaz üreticisinin pil yönetimine göre gerçek cihazda doğrulanmalıdır.
