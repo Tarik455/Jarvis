@@ -77,7 +77,6 @@ function AppShell() {
   const [speaking, setSpeaking] = useState(false);
   const voicePulse = useRef(new Animated.Value(1)).current;
   const [voice, setVoice] = useState(true);
-  const [voiceIdentifier, setVoiceIdentifier] = useState<string | undefined>(undefined);
   const [voiceLabel, setVoiceLabel] = useState('Ortak yerel Türkçe ses motoru');
   const [visual, setVisual] = useState<'FACE' | 'CORE' | 'HOLOGRAM'>('HOLOGRAM');
   const [introEnabled, setIntroEnabled] = useState(true);
@@ -171,7 +170,6 @@ function AppShell() {
   useEffect(() => {
     readSettings().then(saved => {
       setVoice(saved.voiceEnabled);
-      setVoiceIdentifier(saved.voiceIdentifier);
       setVisual(saved.visualMode);
       setIntroEnabled(saved.introEnabled);
     }).catch(() => {}).finally(() => setSettingsReady(true));
@@ -196,8 +194,8 @@ function AppShell() {
   }, []);
 
   useEffect(() => {
-    if (settingsReady) writeSettings({ voiceEnabled: voice, visualMode: visual, introEnabled, voiceIdentifier }).catch(() => {});
-  }, [voice, visual, introEnabled, voiceIdentifier, settingsReady]);
+    if (settingsReady) writeSettings({ voiceEnabled: voice, visualMode: visual, introEnabled }).catch(() => {});
+  }, [voice, visual, introEnabled, settingsReady]);
 
   useEffect(() => {
     setVoiceLabel('Ortak yerel Türkçe ses motoru · metalik ses işleme');
@@ -610,7 +608,7 @@ function AppShell() {
           <Text style={s.groupTitle}>ANA EKRAN GÖRÜNÜMÜ</Text>
           <View style={s.settingChoices}>{([['HOLOGRAM','Boydan hologram'],['FACE','Robotik yüz'],['CORE','Enerji çekirdeği']] as const).map(([mode,label])=><Pressable key={mode} onPress={()=>setVisual(mode)} style={[s.settingChoice,visual===mode&&s.settingChoiceActive]}><Text style={[s.settingChoiceText,visual===mode&&s.settingChoiceTextActive]}>{label}</Text></Pressable>)}</View>
           <Action title="AÇILIŞ ANİMASYONU" sub={introEnabled?'Yaklaşık 2 saniyelik mekanik açılış açık':'Açılış animasyonu kapalı'} onPress={()=>setIntroEnabled(v=>!v)}/>
-          <View style={s.modeNote}><Text style={s.actionTitle}>ULTRON SES PROFİLİ</Text><Text style={s.noteText2}>{voiceLabel}</Text><Text style={s.noteText}>ULTRON her yanıtı sohbet ekranında yazılı gösterir. Bu ayar yalnızca yazılı yanıtın ayrıca seslendirilip seslendirilmediğini belirler. Türkçe sesin karakteri Android motoruna bağlıdır.</Text></View>
+          <View style={s.modeNote}><Text style={s.actionTitle}>ULTRON SES PROFİLİ</Text><Text style={s.noteText2}>{voiceLabel}</Text><Text style={s.noteText}>ULTRON sohbet, bildirim ve uyandırma yanıtlarında aynı cihaz içi ses motorunu kullanır. Ses, ortak metalik işleme katmanından geçirilir. Pocket TTS Türkçe modeli Android'e bağlandığında bu ses hattı korunacak.</Text></View>
           <Action title="ULTRON SESLENDİRME" sub={voice?'Açık · yazılı yanıt + ses':'Kapalı · yalnızca yazılı yanıt'} onPress={toggleVoice}/>
           <Pressable style={s.primary} onPress={()=>speak('Sistemler çevrimiçi. Komutunu bekliyorum.')}><Text style={s.primaryText}>ULTRON SESİNİ DİNLE</Text></Pressable>
           <Text style={s.groupTitle}>YEREL YAPAY ZEKÂ · CİHAZ ÜZERİNDE</Text>
