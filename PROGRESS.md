@@ -68,3 +68,11 @@
 - [ ] Başlat/durdur, izin reddi, bildirimden durdurma ve pil kısıtlarını test et.
 - [ ] Fiziksel Android cihazda ekran kapalı ve başka uygulama açıkken test et.
 - [ ] Bu kontrollerden sonra standalone APK üret.
+
+
+## Bildirim özeti · Gemma 4 E2B
+- Sohbet ve bildirim özetleme aynı süreç genelindeki LiteRT-LM Gemma 4 E2B motorunu kullanacak şekilde birleştirildi.
+- Android NotificationListenerService, seçili WhatsApp/Instagram bildirimlerini ve gelen arama bildirimlerini yerel Gemma motoruna gönderir; kısa Türkçe özet tamamlanır tamamlanmaz Android TTS ile seslendirir.
+- Uygulama arka plandayken de bildirim dinleyicisi çalışacak şekilde özetleme native Android servisine taşındı. Model ilk kez kullanılacaksa servisin diskteki model dosyasından yüklemesi biraz zaman alabilir.
+- Bildirim erişimi, seçili sohbet filtreleri, kilit ekranında seslendirmeme ve hassas kodları filtreleme korunmuştur.
+- APK build, Android derlemesi ve gerçek cihaz testi henüz yapılmadı.
