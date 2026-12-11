@@ -1,7 +1,9 @@
 name: Build ULTRON Android APK
 
 on:
-  # APK builds are paused for now. Run manually when the user asks to resume.
+  push:
+    branches: [ultron-mobile]
+    paths: [App.tsx]
   workflow_dispatch:
 
 permissions:
