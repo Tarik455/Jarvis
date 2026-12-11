@@ -16,7 +16,8 @@
         "android.permission.READ_CALENDAR",
         "android.permission.RECORD_AUDIO",
         "android.permission.WRITE_CALENDAR",
-        "android.permission.READ_CONTACTS"
+        "android.permission.READ_CONTACTS",
+        "android.permission.INTERNET"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/ultron-face.png",
@@ -37,21 +38,14 @@
           "defaultChannel": "ultron-alerts"
         }
       ],
-      [
-        "llama.rn",
-        {
-          "enableEntitlements": false,
-          "forceCxx20": true,
-          "enableOpenCL": false
-        }
-      ],
       "./plugins/withUltronVoice",
       [
         "expo-contacts",
         {
           "contactsPermission": "ULTRON, WhatsApp mesajı hazırlarken kişiyi bulmak için rehber erişimi ister."
         }
-      ]
+      ],
+      "./plugins/withUltronGemma"
     ],
     "newArchEnabled": true,
     "icon": "./assets/ultron-face.png"
