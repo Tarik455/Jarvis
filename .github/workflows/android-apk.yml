@@ -3,7 +3,7 @@ name: Build ULTRON Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ultron-mobile, ultron-chat-speed-text]
+    branches: [ultron-mobile, ultron-chat-speed-text, gemma4-litertlm-integration]
 
 permissions:
   contents: read
@@ -37,6 +37,12 @@ jobs:
           echo "Disk after cleanup:"
           df -h /
 
+      - name: Install dependencies
+        run: npm install
+
+      - name: TypeScript validation
+        run: npm run typecheck
+
       - name: Set up Python for Turkish Pocket TTS export
         uses: actions/setup-python@v5
         with:
@@ -57,12 +63,6 @@ jobs:
 
       - name: Prepare verified ONNX Runtime native dependency
         run: bash scripts/prepare_ultron_pockettts_native_deps.sh
-
-      - name: Install dependencies
-        run: npm install
-
-      - name: TypeScript validation
-        run: npm run typecheck
 
       - name: Generate PNG launcher icon from ULTRON artwork
         run: npx --yes --package sharp-cli sharp -i assets/ultron-face.svg -o assets/ultron-face.png resize 1024 1024
