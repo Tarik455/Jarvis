@@ -9,7 +9,7 @@ Android-first personal assistant built with Expo + React Native + TypeScript.
 - Android-safe shortcuts: dialer, SMS composer, YouTube and Instagram.
 - Calendar permission and event creation flow.
 - Notification permission foundation.
-- On-device Gemma 4 E4B integration in progress through Google's LiteRT-LM Android runtime.
+- On-device Gemma 4 E2B integration in progress through Google's LiteRT-LM Android runtime.
 
 ## Run
 1. Install Node.js LTS and Android Studio on a development computer.
@@ -38,8 +38,8 @@ Android arka plan ve ekran erişimi sınırları için `docs/ANDROID_BACKGROUND_
 
 
 ## Yerel yapay zekâ ve kalıcı ayarlar
-- Yerel model hedefi: Gemma 4 E4B Instruction-Tuned, LiteRT-LM Android runtime.
-- Model dosyası: yaklaşık 3.66 GB; ilk kullanımda Hugging Face LiteRT Community deposundan uygulamanın özel depolama alanına indirilir.
+- Yerel model hedefi: Gemma 4 E2B Instruction-Tuned, LiteRT-LM Android runtime.
+- Model dosyası: yaklaşık 2.59 GB; ilk kullanımda Hugging Face LiteRT Community deposundan uygulamanın özel depolama alanına indirilir.
 - Model kaynağı: https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm
 - Android yerel köprüsü GPU arka ucunu dener; uyumsuz sürücü durumunda yeterli boş bellek varsa CPU'ya döner.
 - İndirilen dosya resmi SHA-256 özetiyle doğrulanır. Doğrulama başarılı olduktan sonra eski Qwen GGUF dosyaları depolama alanından temizlenir.
