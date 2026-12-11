@@ -14,6 +14,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
+import java.io.FileInputStream
+import java.security.MessageDigest
 
 /**
  * Native LiteRT-LM bridge for Gemma 4 E4B.
@@ -21,6 +23,10 @@ import java.io.File
  * it is never packaged inside the APK.
  */
 class UltronGemmaModule : Module() {
+  companion object {
+    private const val MODEL_SHA256 = "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0"
+  }
+
   private var engine: Engine? = null
   private var loadedPath: String? = null
 
@@ -30,11 +36,45 @@ class UltronGemmaModule : Module() {
     loadedPath = null
   }
 
+  private fun verifyModelFile(context: android.content.Context, file: File): Boolean {
+    val key = "${file.length()}:${file.lastModified()}"
+    val prefs = context.getSharedPreferences("ultron_gemma_model", android.content.Context.MODE_PRIVATE)
+    if (prefs.getString("verified_file_key", null) == key) return true
+
+    val digest = MessageDigest.getInstance("SHA-256")
+    FileInputStream(file).buffered(1024 * 1024).use { input ->
+      val buffer = ByteArray(1024 * 1024)
+      while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        digest.update(buffer, 0, count)
+      }
+    }
+    val actual = digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+    if (actual != MODEL_SHA256) {
+      throw IllegalStateException("Gemma dosyasının SHA-256 doğrulaması başarısız. Dosya bozuk olabilir; yeniden indir.")
+    }
+    prefs.edit().putString("verified_file_key", key).apply()
+    return true
+  }
+
   override fun definition() = ModuleDefinition {
     Name("UltronGemma")
 
     AsyncFunction("isModelLoaded") {
       engine != null && loadedPath != null
+    }
+
+    AsyncFunction("verifyModel") { modelPath: String ->
+      withContext(Dispatchers.IO) {
+        val context = appContext.reactContext?.applicationContext
+          ?: throw IllegalStateException("Android context kullanılamıyor.")
+        val file = File(modelPath)
+        if (!file.isFile || file.length() < 3_400_000_000L) {
+          throw IllegalArgumentException("Gemma 4 E4B model dosyası eksik.")
+        }
+        verifyModelFile(context, file)
+      }
     }
 
     AsyncFunction("loadModel") { modelPath: String ->
