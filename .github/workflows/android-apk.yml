@@ -1,8 +1,11 @@
 name: Build ULTRON Android APK
 
 on:
-  # Manual-only: future APK builds require an explicit user request.
-  workflow_dispatch:
+  # Temporary one-shot trigger for the requested Vosk archive fix.
+  push:
+    branches: [ultron-mobile]
+    paths:
+      - 'modules/ultron-voice/**'
 
 permissions:
   contents: read
