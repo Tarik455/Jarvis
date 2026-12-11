@@ -98,13 +98,22 @@ class UltronWakeWordService : Service() {
                 val command = spoken.replace(Regex("(?i)^ultron[,. ]*"), "").trim()
                 if (command.isNotEmpty()) {
                   broadcast(ACTION_COMMAND, command)
-                  updateNotification("Algılanan komut: $command")
-                  break
+                  awakened = false
+                  commandStartedAt = 0L
+                  current.reset()
+                  updateNotification("Komut alındı. “Ultron” uyandırma kelimesi bekleniyor.")
+                  broadcast(ACTION_STATUS, "Komut tanındı. Yeniden uyandırma kelimesi bekleniyor.")
                 }
               }
               current.reset()
             }
-            if (System.currentTimeMillis() - commandStartedAt > 10000) break
+            if (System.currentTimeMillis() - commandStartedAt > 10000) {
+              awakened = false
+              commandStartedAt = 0L
+              current.reset()
+              updateNotification("Komut alınmadı. “Ultron” uyandırma kelimesi bekleniyor.")
+              broadcast(ACTION_STATUS, "Komut alınmadı; uyandırma kelimesi bekleniyor.")
+            }
           }
         }
       } catch (error: Exception) {
@@ -118,6 +127,7 @@ class UltronWakeWordService : Service() {
         recognizer = null
         voskModel?.close()
         voskModel = null
+        broadcast(ACTION_STATUS, "Dinleme durdu.")
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
       }
