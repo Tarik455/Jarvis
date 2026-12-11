@@ -40,11 +40,11 @@ Android arka plan ve ekran erişimi sınırları için `docs/ANDROID_BACKGROUND_
 ## Yerel yapay zekâ ve kalıcı ayarlar
 - Yerel model hedefi: Gemma 4 E2B Instruction-Tuned, LiteRT-LM Android runtime.
 - Model dosyası: yaklaşık 2.59 GB; ilk kullanımda Hugging Face LiteRT Community deposundan uygulamanın özel depolama alanına indirilir.
-- Model kaynağı: https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm
+- Model kaynağı: https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm
 - Android yerel köprüsü GPU arka ucunu dener; uyumsuz sürücü durumunda yeterli boş bellek varsa CPU'ya döner.
 - İndirilen dosya resmi SHA-256 özetiyle doğrulanır. Doğrulama başarılı olduktan sonra eski Qwen GGUF dosyaları depolama alanından temizlenir.
 - Model dosyası APK içine eklenmez; kullanıcı Ayarlar > Yerel Yapay Zekâ bölümünden indirir.
-- Bu entegrasyon dalında kaynak kod geçişi hazırlanmıştır; Android derlemesi ve gerçek cihaz testi henüz yapılmamıştır. Gemma E4B'nin çalışma hızı ve bellek ihtiyacı cihaza göre değişir.
+- Bu entegrasyon dalında kaynak kod geçişi hazırlanmıştır; Android derlemesi ve gerçek cihaz testi henüz yapılmamıştır. Gemma E2B'nin çalışma hızı ve bellek ihtiyacı cihaza göre değişir.
 
 ## Android "Ultron" uyandırma kelimesi
 Bireysel geliştiriciye uygun açık kaynak sherpa-onnx seçeneği ve önemli Türkçe model kısıtı [docs/WAKE_WORD_ANDROID.md](docs/WAKE_WORD_ANDROID.md) dosyasında belgelenmiştir. Türkçe algılama modeli ve Android foreground service doğrulanmadan özellik hazır olarak işaretlenmeyecektir.
