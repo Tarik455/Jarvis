@@ -146,7 +146,6 @@ function AppShell() {
 
   useEffect(() => {
     readSettings().then(saved => {
-      setOnline(saved.onlineResearch);
       setVoice(saved.voiceEnabled);
       setVoiceIdentifier(saved.voiceIdentifier);
       setVisual(saved.visualMode);
@@ -173,8 +172,8 @@ function AppShell() {
   }, []);
 
   useEffect(() => {
-    if (settingsReady) writeSettings({ onlineResearch: online, voiceEnabled: voice, visualMode: visual, introEnabled, voiceIdentifier }).catch(() => {});
-  }, [online, voice, visual, introEnabled, voiceIdentifier, settingsReady]);
+    if (settingsReady) writeSettings({ voiceEnabled: voice, visualMode: visual, introEnabled, voiceIdentifier }).catch(() => {});
+  }, [voice, visual, introEnabled, voiceIdentifier, settingsReady]);
 
   useEffect(() => {
     let active = true;
@@ -278,17 +277,28 @@ function AppShell() {
     let results: WebSource[] = [];
     try {
       let researchContext = '';
-      const researchRequested = online && isResearchRequest(text);
+      const researchRequested = isResearchRequest(text);
+      let researchAvailable = false;
       if (researchRequested) {
-        results = await searchWeb(text);
-        setSources(results);
-        researchContext = results.map((item, i) => `[Kaynak ${i + 1}] ${item.title}\n${item.extract}\nURL: ${item.url}`).join('\n\n');
-        if (!results.length) researchContext = 'Arama sağlayıcısı bu sorgu için sonuç döndürmedi.';
+        try {
+          results = await searchWeb(text);
+          researchAvailable = true;
+          setOnline(true);
+          setSources(results);
+          researchContext = results.map((item, i) => `[Kaynak ${i + 1}] ${item.title}\n${item.extract}\nURL: ${item.url}`).join('\n\n');
+          if (!results.length) researchContext = 'İnternet bağlantısı mevcut; ancak arama sağlayıcısı bu sorgu için kullanılabilir kaynak döndürmedi.';
+        } catch {
+          setOnline(false);
+          setSources([]);
+          researchContext = 'İnternet bağlantısına veya arama sağlayıcısına erişilemiyor. Çevrimdışı modda yalnızca yerel modelin önceden öğrendiği bilgilerle yanıt ver. Güncel bilgi veya doğrulanmamış kaynak uydurma; bağlantı olmadığını açıkça belirt.';
+        }
       }
       if (localModelReady) {
         const history = messages.slice(-4).map(m => ({ role: m.role, content: m.text })) as { role: 'user' | 'assistant'; content: string }[];
         const userContent = researchRequested
-          ? `Kullanıcının sorusu: ${text}\n\nİnternet araştırma sonuçları:\n${researchContext}\n\nGörevin: Bu kaynakları tek bir doğal, sohbet tarzı Türkçe yanıtta sentezle. Arama sonuçlarını ham liste olarak tekrarlama. Kaynakların desteklediği iddiaların sonuna [1], [2] gibi numaralar koy. Kaynakta olmayan bilgiyi uydurma; çelişki ve belirsizlikleri açıkça belirt. Yanıtın sonunda ayrı bir bağlantı kataloğu oluşturma.`
+          ? researchAvailable
+            ? `Kullanıcının sorusu: ${text}\n\nİnternet araştırma sonuçları:\n${researchContext}\n\nGörevin: Bu kaynakları tek bir doğal, sohbet tarzı Türkçe yanıtta sentezle. Arama sonuçlarını ham liste olarak tekrarlama. Kaynakların desteklediği iddiaların sonuna [1], [2] gibi numaralar koy. Kaynakta olmayan bilgiyi uydurma; çelişki ve belirsizlikleri açıkça belirt. Yanıtın sonunda ayrı bir bağlantı kataloğu oluşturma.`
+            : `Kullanıcının araştırma isteği: ${text}\n\nDurum: ${researchContext}\n\nGörevin: Çevrimdışı bilgi sınırlarını dürüstçe belirt. Bildiğin genel bilgileri paylaşabilirsin; güncel veriyi, kaynakları veya doğrulayamadığın ayrıntıları uydurma.`
           : text;
         answer = await askLocalModel([
           { role: 'system', content: ULTRON_PERSONALITY.systemPrompt },
@@ -297,9 +307,11 @@ function AppShell() {
         ]);
         if (!answer.trim()) answer = 'Yanıt oluşturamadım. Sorunu biraz farklı ifade ederek tekrar deneyebilir misin?';
       } else if (researchRequested) {
-        answer = results.length
-          ? 'Araştırmayı tamamladım ve bulduğum kaynakları konuşmaya ekledim. Ancak bunları doğal bir yanıt hâlinde sentezleyebilmem için Ayarlar bölümünden yerel yapay zekâ modelini indirip belleğe yüklemen gerekiyor. Şimdilik bulguların kısa özeti:\n\n' + results.slice(0,3).map((item,i)=>'• '+item.title+': '+item.extract).join('\n\n')
-          : 'Bu sorgu için güvenilir ve kullanılabilir bir arama sonucu bulamadım. Daha belirgin bir arama ifadesi deneyebilirsin.';
+        answer = researchAvailable && results.length
+          ? 'Araştırmayı tamamladım ve bulduğum kaynakları konuşmaya ekledim. Ancak bunları doğal bir yanıt hâlinde sentezleyebilmem için yerel yapay zekâ modelini indirip belleğe yüklemen gerekiyor. Şimdilik bulguların kısa özeti:\n\n' + results.slice(0,3).map((item,i)=>'• '+item.title+': '+item.extract).join('\n\n')
+          : researchAvailable
+            ? 'Bağlantı var; ancak bu sorgu için kullanılabilir kaynak bulamadım.'
+            : 'İnternet bağlantısı bulunamadı. Çevrimdışı araştırma yanıtlarını oluşturabilmem için yerel yapay zekâ modelinin cihazda yüklü ve hazır olması gerekiyor.';
       } else {
         answer = quickGreeting(text) ?? 'ULTRON modeli henüz hazır değil. Ayarlar bölümünden yerel modeli indirip yüklediğinde seninle doğal şekilde sohbet edebileceğim.';
       }
@@ -439,7 +451,7 @@ function AppShell() {
     <StatusBar style="light" hidden backgroundColor="#000000" />
     <View style={s.top}>
       <View style={{flex:1}}><Text style={s.kicker}>PERSONAL INTELLIGENCE SYSTEM</Text><Text style={s.logo}>ULTRON<Text style={{color:red}}>.</Text></Text></View>
-      <View style={s.status}><View style={[s.dot,{backgroundColor:online?'#55d68b':red}]}/><Text style={s.statusText}>{online?'ONLINE RESEARCH':localModelReady?'LOCAL AI READY':'LOCAL MODE'}</Text></View>
+      <View style={s.status}><View style={[s.dot,{backgroundColor:online?'#55d68b':red}]}/><Text style={s.statusText}>AUTO RESEARCH</Text></View>
     </View>
     <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined} keyboardVerticalOffset={8}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.body,{paddingBottom:24+insets.bottom}]}>
@@ -459,7 +471,7 @@ function AppShell() {
           <View style={s.hudGrid}>
             <HudPanel title="YEREL ZEKA" value={localModelReady?'AKTİF':'HAZIR DEĞİL'} detail={localModelReady?'Cihaz üzerinde çalışıyor':'Ayarlar bölümünden model yükle'} />
             <HudPanel title="VOSK SES" value={voskInstalled?'KURULU':'KURULMADI'} detail={wakeListening?'Uyandırma dinlemesi açık':'Çevrimdışı Türkçe tanıma'} />
-            <HudPanel title="ARAŞTIRMA" value={online?'ÇEVRİMİÇİ':'ÇEVRİMDIŞI'} detail="Sohbet ayarından değiştir" />
+            <HudPanel title="ARAŞTIRMA" value="OTOMATİK" detail={online?'Son kontrol: bağlantı var':'Komut gelince bağlantı kontrolü'} />
             <HudPanel title="HAFIZA" value={String(messages.length)+' MESAJ'} detail={String(notes.length)+' kayıtlı not'} />
           </View>
           <Pressable style={s.voiceDock} onPress={()=>setTab('CHAT')}>
@@ -470,8 +482,7 @@ function AppShell() {
          </>}
         {tab === 'CHAT' && <>
           <View style={s.chatTopLine}>
-            <View><Text style={s.chatTitle}>ULTRON</Text><Text style={s.chatSubtitle}>{localModelReady?'YEREL ZEKA AKTİF':'SOHBET MODU'} · {online?'ARAŞTIRMA AÇIK':'ARAŞTIRMA KAPALI'}</Text></View>
-            <Pressable style={[s.researchToggle,online&&s.modeActive]} onPress={()=>setOnline(v=>!v)}><Text style={s.researchToggleText}>⌕ {online?'WEB AÇIK':'WEB KAPALI'}</Text></Pressable>
+            <View><Text style={s.chatTitle}>ULTRON</Text><Text style={s.chatSubtitle}>{localModelReady?'YEREL ZEKA AKTİF':'SOHBET MODU'} · ARAŞTIRMA OTOMATİK</Text></View>
           </View>
           <View style={s.chatHistoryPanel}>
             <ScrollView ref={chatScrollRef} style={s.chatHistory} contentContainerStyle={s.chatHistoryContent} keyboardShouldPersistTaps="handled" onContentSizeChange={() => chatScrollRef.current?.scrollToEnd({ animated: true })}>
@@ -484,7 +495,7 @@ function AppShell() {
               <TextInput value={prompt} onChangeText={setPrompt} placeholder="ULTRON'a mesaj yaz..." placeholderTextColor={muted} style={s.composerInput} multiline/>
               <Pressable style={[s.sendButton,busy&&{opacity:0.55}]} onPress={() => { void send(); }} disabled={busy}><Text style={s.sendButtonText}>{busy?'…':'➤'}</Text></Pressable>
             </View>
-            <View style={s.chatFooter}><Text style={s.chatFooterText}>{online?'Araştırma açık · bulgular yanıtın içinde':'Sohbet geçmişi cihazında saklanır'}</Text><Pressable onPress={toggleVoice}><Text style={s.chatFooterAction}>SESLENDİRME {voice?'AÇIK':'KAPALI'}</Text></Pressable></View>
+            <View style={s.chatFooter}><Text style={s.chatFooterText}>Araştırma komutlarında bağlantı otomatik kontrol edilir</Text><Pressable onPress={toggleVoice}><Text style={s.chatFooterAction}>SESLENDİRME {voice?'AÇIK':'KAPALI'}</Text></Pressable></View>
           </View>
         </>}
         {tab === 'APPS' && <>
@@ -563,7 +574,6 @@ function AppShell() {
           <View style={s.modeNote}><Text style={s.actionTitle}>ULTRON SES PROFİLİ</Text><Text style={s.noteText2}>{voiceLabel}</Text><Text style={s.noteText}>ULTRON her yanıtı sohbet ekranında yazılı gösterir. Bu ayar yalnızca yazılı yanıtın ayrıca seslendirilip seslendirilmediğini belirler. Türkçe sesin karakteri Android motoruna bağlıdır.</Text></View>
           <Action title="ULTRON SESLENDİRME" sub={voice?'Açık · yazılı yanıt + ses':'Kapalı · yalnızca yazılı yanıt'} onPress={toggleVoice}/>
           <Pressable style={s.primary} onPress={()=>speak('Sistemler çevrimiçi. Komutunu bekliyorum.')}><Text style={s.primaryText}>ULTRON SESİNİ DİNLE</Text></Pressable>
-          <Action title="İNTERNET ARAŞTIRMASI" sub={online?'Açık':'Kapalı'} onPress={()=>setOnline(v=>!v)}/>
           <Text style={s.groupTitle}>YEREL YAPAY ZEKÂ · CİHAZ ÜZERİNDE</Text>
           <View style={s.modeNote}>
             <Text style={s.actionTitle}>{MODEL.name}</Text>
@@ -573,9 +583,9 @@ function AppShell() {
           </View>
           {!modelInstalled && <Pressable style={s.primary} onPress={installModel} disabled={modelBusy}><Text style={s.primaryText}>{modelBusy?'İNDİRİLİYOR…':'QWEN MODELİNİ İNDİR · 542 MB'}</Text></Pressable>}
           {modelInstalled && !localModelReady && <Pressable style={s.primary} onPress={activateModel} disabled={modelBusy}><Text style={s.primaryText}>{modelBusy?'YÜKLENİYOR…':'MODELİ BELLEĞE YÜKLE'}</Text></Pressable>}
-          {localModelReady && <View style={s.modeNote}><Text style={s.role}>YEREL MOTOR AKTİF</Text><Text style={s.message}>Yanıtlar telefonunda üretiliyor. İnternet araştırması kapalıyken bağlantı gerekmez.</Text><Pressable onPress={async()=>{await unloadLocalModel();setLocalModelReady(false);setModelStatus('Model bellekten çıkarıldı.');}}><Text style={s.delete}>MODELİ BELLEKTEN ÇIKAR</Text></Pressable></View>}
+          {localModelReady && <View style={s.modeNote}><Text style={s.role}>YEREL MOTOR AKTİF</Text><Text style={s.message}>Yanıtlar telefonunda üretiliyor. Araştırma gerektirmeyen sohbetler çevrimdışı kalır; araştırma komutlarında bağlantı otomatik kontrol edilir.</Text><Pressable onPress={async()=>{await unloadLocalModel();setLocalModelReady(false);setModelStatus('Model bellekten çıkarıldı.');}}><Text style={s.delete}>MODELİ BELLEKTEN ÇIKAR</Text></Pressable></View>}
           {modelInstalled && <Pressable style={s.dangerButton} onPress={removeModel}><Text style={s.outlineText}>MODEL DOSYASINI SİL</Text></Pressable>}
-          <Text style={s.noteText}>{ULTRON_PERSONALITY.description}{'\n\n'}İnternet araştırması, görünüm ve ses tercihleri otomatik kaydedilir. Model indirildikten sonra uçak modunda da çalışabilir. Vosk tabanlı Türkçe çevrimdışı uyandırma ve komut tanıma ayarlardan açılabilir. Uygulama ekranı arka planda gizlice izlemez.</Text>
+          <Text style={s.noteText}>{ULTRON_PERSONALITY.description}{'\n\n'}Araştırma modu daima hazırdır; yalnızca araştırma isteği algılandığında bağlantı denenir. Görünüm ve ses tercihleri otomatik kaydedilir. Model indirildikten sonra uçak modunda da çalışabilir. Vosk tabanlı Türkçe çevrimdışı uyandırma ve komut tanıma ayarlardan açılabilir. Uygulama ekranı arka planda gizlice izlemez.</Text>
         </>}
       </ScrollView>
     </KeyboardAvoidingView>
