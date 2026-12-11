@@ -342,7 +342,7 @@ function AppShell() {
       </ScrollView>
     </KeyboardAvoidingView>
     <View style={[s.nav,{paddingBottom:Math.max(insets.bottom,8)}]}>
-      {([['CORE','⌂','ÇEKİRDEK'],['CHAT','◉','SOHBET'],['APPS','⌘','BAĞLANTILAR'],['MEMORY','◈','HAFIZA'],['SETTINGS','⚙','AYAR']] as [Tab,string,string][]).map(([id,glyph,label])=><Pressable key={id} onPress={()=>setTab(id)} style={s.navItem}><Text style={[s.navIcon,tab===id&&{color:red}]}>{glyph}</Text><Text style={[s.navText,tab===id&&{color:red}]}>{label}</Text><View style={[s.navLine,tab===id&&{backgroundColor:red}]}/></Pressable>)}
+      {([['CORE','⌂','ÇEKİRDEK'],['CHAT','◉','SOHBET'],['APPS','⛓','BAĞLANTILAR'],['MEMORY','◈','HAFIZA'],['SETTINGS','⚙','AYAR']] as [Tab,string,string][]).map(([id,glyph,label])=><Pressable key={id} onPress={()=>setTab(id)} style={s.navItem}><Text style={[s.navIcon,tab===id&&{color:red}]}>{glyph}</Text><Text style={[s.navText,tab===id&&{color:red}]}>{label}</Text><View style={[s.navLine,tab===id&&{backgroundColor:red}]}/></Pressable>)}
     </View>
     {introVisible && <Animated.View pointerEvents="none" style={[s.introOverlay,{opacity:introProgress.interpolate({inputRange:[0,0.82,1],outputRange:[1,1,0]})}]}>
       <Text style={s.introKicker}>INITIALIZING SYSTEM</Text>
