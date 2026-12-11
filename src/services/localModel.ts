@@ -13,6 +13,7 @@ export const MODEL = {
 
 const modelUri = () => `${FileSystem.documentDirectory}models/${MODEL.filename}`;
 const MIN_MODEL_BYTES = 3_400_000_000;
+const LEGACY_QWEN_FILES = ['qwen3.5-2b-q4_k_m.gguf', 'qwen3.5-0.8b-q4_k_m.gguf'];
 let loaded = false;
 
 export async function getInstalledModelPath(): Promise<string | null> {
@@ -51,6 +52,11 @@ export async function downloadModel(onProgress: (progress: number) => void) {
     await FileSystem.deleteAsync(result.uri, { idempotent: true });
     throw new Error('İndirilen Gemma dosyası eksik görünüyor. Yeniden dene.');
   }
+  // Keep the old Qwen model until Gemma is fully downloaded and validated.
+  // Once Gemma is safe to use, remove the obsolete Qwen files to reclaim storage.
+  await Promise.all(LEGACY_QWEN_FILES.map(filename =>
+    FileSystem.deleteAsync(`${directory}${filename}`, { idempotent: true }).catch(() => {})
+  ));
   onProgress(1);
   return result.uri;
 }
