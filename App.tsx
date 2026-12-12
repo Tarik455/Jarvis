@@ -80,7 +80,7 @@ function AppShell() {
   const [speaking, setSpeaking] = useState(false);
   const voicePulse = useRef(new Animated.Value(1)).current;
   const [voice, setVoice] = useState(true);
-  const [voiceLabel, setVoiceLabel] = useState('Pocket TTS Türkçe · male_1');
+  const [voiceLabel, setVoiceLabel] = useState('Android yerel Türkçe TTS · geçici yedek');
   const [visual, setVisual] = useState<'FACE' | 'CORE'>('FACE');
   const [introEnabled, setIntroEnabled] = useState(true);
   const [introVisible, setIntroVisible] = useState(false);
@@ -227,7 +227,7 @@ function AppShell() {
   }, [voice, visual, introEnabled, settingsReady]);
 
   useEffect(() => {
-    setVoiceLabel('Ortak yerel Türkçe ses motoru · metalik ses işleme');
+    setVoiceLabel('Android yerel Türkçe TTS · geçici yedek');
   }, []);
 
   useEffect(() => {
@@ -637,7 +637,7 @@ function AppShell() {
           <Text style={s.groupTitle}>ANA EKRAN GÖRÜNÜMÜ</Text>
           <View style={s.settingChoices}>{([['FACE','Robotik yüz'],['CORE','Enerji çekirdeği']] as const).map(([mode,label])=><Pressable key={mode} onPress={()=>setVisual(mode)} style={[s.settingChoice,visual===mode&&s.settingChoiceActive]}><Text style={[s.settingChoiceText,visual===mode&&s.settingChoiceTextActive]}>{label}</Text></Pressable>)}</View>
           <Action title="AÇILIŞ ANİMASYONU" sub={introEnabled?'Yaklaşık 2 saniyelik mekanik açılış açık':'Açılış animasyonu kapalı'} onPress={()=>setIntroEnabled(v=>!v)}/>
-          <View style={s.modeNote}><Text style={s.actionTitle}>ULTRON SES PROFİLİ</Text><Text style={s.noteText2}>{voiceLabel}</Text><Text style={s.noteText}>ULTRON sohbet, bildirim ve uyandırma yanıtlarında aynı yerel Pocket TTS Türkçe male_1 modelini kullanır. Ses, oynatılmadan önce ortak metalik işleme katmanından geçirilir.</Text></View>
+          <View style={s.modeNote}><Text style={s.actionTitle}>ULTRON SES PROFİLİ</Text><Text style={s.noteText2}>{voiceLabel}</Text><Text style={s.noteText}>Şu anda sohbet, bildirim ve uyandırma yanıtlarında Android'in yerel Türkçe TTS motoru geçici yedek olarak kullanılıyor. FreyaTTS ve Yazgı male-02 için Android'de çalıştırılabilir model paketleri hazırlanıyor; hazır olmadan bu sesleri etkinmiş gibi göstermiyoruz.</Text></View>
           <Action title="ULTRON SESLENDİRME" sub={voice?'Açık · yazılı yanıt + ses':'Kapalı · yalnızca yazılı yanıt'} onPress={toggleVoice}/>
           <Pressable style={s.primary} onPress={()=>speak('Sistemler çevrimiçi. Komutunu bekliyorum.')}><Text style={s.primaryText}>ULTRON SESİNİ DİNLE</Text></Pressable>
           <Text style={s.groupTitle}>YEREL YAPAY ZEKÂ · CİHAZ ÜZERİNDE</Text>
