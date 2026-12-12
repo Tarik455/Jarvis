@@ -40,11 +40,47 @@ class CodePredictor(torch.nn.Module):
         hp = self.model.predictor(y, positions, causal=False)
         return torch.stack([head(hp[:,j+1]) for j,head in enumerate(self.model.heads)],dim=1)
 
+class PrefixEncoder(torch.nn.Module):
+    """Exact model prefix: male-02 voice tokens + text embeddings + SEP + BOS."""
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+    def forward(self, text_ids, text_len, ref_codes, ref_valid):
+        prefix, prefix_len = self.model.prefix(text_ids, text_len, ref_codes, ref_valid)
+        bos = self.model.bos.expand(text_ids.shape[0], 1, -1)
+        return torch.cat([prefix, bos], dim=1), prefix_len + 1
+
+class FrameEmbedding(torch.nn.Module):
+    def __init__(self, model):
+        super().__init__(); self.frame = model.frame
+    def forward(self, codes):
+        return self.frame(codes)
+
+class HandoffProjection(torch.nn.Module):
+    def __init__(self, model):
+        super().__init__(); self.handoff = model.handoff
+    def forward(self, hidden):
+        return self.handoff(hidden)
+
+class PredictorCodeEmbedding(torch.nn.Module):
+    """Embed the previously sampled residual code at a chosen FSQ level."""
+    def __init__(self, embed):
+        super().__init__()
+        self.table = embed.table
+        self.register_buffer("basis", embed.basis)
+        self.register_buffer("fsq", embed.fsq)
+        self.register_buffer("offset", embed.offset)
+    def forward(self, code, level_index):
+        digits = (code[:, None] // self.basis) % self.fsq + self.offset
+        rows = self.table[level_index]
+        return torch.gather(rows, 1, digits[:, :, None].expand(-1, -1, rows.shape[-1])).sum(1)
+
 class TalkerKVCache(torch.nn.Module):
-    """Talker transformer with explicit stacked KV cache tensors."""
-    def __init__(self, stack):
+    """Transformer with explicit stacked KV cache tensors."""
+    def __init__(self, stack, first_head=None):
         super().__init__()
         self.stack = stack
+        self.first_head = first_head
 
     def forward(self, x, positions, attention_mask, past_k, past_v):
         present_ks, present_vs = [], []
@@ -65,7 +101,19 @@ class TalkerKVCache(torch.nn.Module):
             x = x + layer.down(torch.nn.functional.silu(gate) * value)
             present_ks.append(k)
             present_vs.append(v)
-        return self.stack.norm(x), torch.stack(present_ks), torch.stack(present_vs)
+        hidden = self.stack.norm(x)
+        logits = self.first_head(hidden) if self.first_head is not None else hidden
+        return hidden, logits, torch.stack(present_ks), torch.stack(present_vs)
+
+class PredictorKVCache(torch.nn.Module):
+    def __init__(self, stack, heads):
+        super().__init__()
+        self.core = TalkerKVCache(stack)
+        self.heads = heads
+    def forward(self, x, positions, attention_mask, past_k, past_v):
+        hidden, _, present_k, present_v = self.core(x, positions, attention_mask, past_k, past_v)
+        logits = torch.stack([head(hidden) for head in self.heads], dim=1)
+        return logits, present_k, present_v
 
 class CodecDecoder(torch.nn.Module):
     """ONNX-friendly codec decoder.
@@ -157,7 +205,7 @@ export("code_predictor", CodePredictor(model), (handoff,codes,positions),
 
 # Autoregressive talker with explicit KV cache. First export and verify prefill,
 # then verify a one-token continuation using the returned cache.
-talker = TalkerKVCache(model.talker).eval()
+talker = TalkerKVCache(model.talker, model.first).eval()
 batch, prefix_len, dim = 1, 7, model.cfg.dim
 heads, layers, head_dim = model.cfg.heads, model.cfg.layers, model.cfg.dim // model.cfg.heads
 x0 = torch.randn(batch, prefix_len, dim)
@@ -167,7 +215,7 @@ empty_k = torch.zeros(layers, batch, heads, 0, head_dim)
 empty_v = torch.zeros_like(empty_k)
 export("talker_prefill_kv", talker, (x0,pos0,mask0,empty_k,empty_v),
        ["hidden","positions","attention_mask","past_key","past_value"],
-       ["hidden_out","present_key","present_value"],
+       ["hidden_out","first_logits","present_key","present_value"],
        {"hidden":{1:"tokens"},"positions":{1:"tokens"},"attention_mask":{2:"tokens",3:"total_tokens"},
         "past_key":{3:"past_tokens"},"past_value":{3:"past_tokens"},
         "hidden_out":{1:"tokens"},"present_key":{3:"total_tokens"},"present_value":{3:"total_tokens"}})
@@ -178,7 +226,53 @@ pos1 = torch.tensor([[prefix_len]],dtype=torch.long)
 mask1 = torch.ones(batch,1,1,prefix_len+1,dtype=torch.bool)
 export("talker_decode_kv", talker, (x1,pos1,mask1,pk,pv),
        ["hidden","positions","attention_mask","past_key","past_value"],
-       ["hidden_out","present_key","present_value"],
+       ["hidden_out","first_logits","present_key","present_value"],
+       {"past_key":{3:"past_tokens"},"past_value":{3:"past_tokens"},
+        "attention_mask":{3:"total_tokens"},"present_key":{3:"total_tokens"},
+        "present_value":{3:"total_tokens"}})
+
+# Full native inference building blocks: prefix, frame embedding, handoff and
+# autoregressive predictor KV cache.
+text_ids = torch.randint(0, model.cfg.vocab, (1,12), dtype=torch.long)
+text_len = torch.tensor([12], dtype=torch.long)
+export("prefix_encoder", PrefixEncoder(model), (text_ids,text_len,ref,valid),
+       ["text_ids","text_len","ref_codes","ref_valid"],["prefix_with_bos","prefix_len"],
+       {"text_ids":{1:"text_tokens"},"ref_codes":{1:"reference_frames"},
+        "ref_valid":{1:"reference_frames"},"prefix_with_bos":{1:"prefix_tokens"}})
+frame_codes = torch.randint(0, model.cfg.codebook, (1,16), dtype=torch.long)
+export("frame_embedding", FrameEmbedding(model), (frame_codes,),
+       ["frame_codes"],["frame_embedding"],{})
+talker_hidden = torch.randn(1, model.cfg.dim)
+export("handoff_projection", HandoffProjection(model), (talker_hidden,),
+       ["talker_hidden"],["handoff"],{})
+code = torch.randint(0, model.cfg.codebook, (1,), dtype=torch.long)
+level_index = torch.tensor([0], dtype=torch.long)
+export("predictor_code_embedding", PredictorCodeEmbedding(model.pred_embed), (code,level_index),
+       ["previous_code","level_index"],["predictor_embedding"],{})
+pred = PredictorKVCache(model.predictor, model.heads).eval()
+pred_dim = model.cfg.pred_dim
+pred_heads = model.cfg.pred_heads
+pred_layers = model.cfg.pred_layers
+pred_head_dim = pred_dim // pred_heads
+px = torch.randn(1,1,pred_dim)
+ppos = torch.zeros((1,1),dtype=torch.long)
+pmask = torch.ones((1,1,1,1),dtype=torch.bool)
+pk0 = torch.zeros(pred_layers,1,pred_heads,0,pred_head_dim)
+pv0 = torch.zeros_like(pk0)
+export("predictor_prefill_kv", pred, (px,ppos,pmask,pk0,pv0),
+       ["hidden","positions","attention_mask","past_key","past_value"],
+       ["all_head_logits","present_key","present_value"],
+       {"past_key":{3:"past_tokens"},"past_value":{3:"past_tokens"},
+        "attention_mask":{3:"total_tokens"},"present_key":{3:"total_tokens"},
+        "present_value":{3:"total_tokens"}})
+with torch.no_grad():
+    _, ppk, ppv = pred(px,ppos,pmask,pk0,pv0)
+px1 = torch.randn(1,1,pred_dim)
+ppos1 = torch.ones((1,1),dtype=torch.long)
+pmask1 = torch.ones((1,1,1,2),dtype=torch.bool)
+export("predictor_decode_kv", pred, (px1,ppos1,pmask1,ppk,ppv),
+       ["hidden","positions","attention_mask","past_key","past_value"],
+       ["all_head_logits","present_key","present_value"],
        {"past_key":{3:"past_tokens"},"past_value":{3:"past_tokens"},
         "attention_mask":{3:"total_tokens"},"present_key":{3:"total_tokens"},
         "present_value":{3:"total_tokens"}})
@@ -189,7 +283,7 @@ export("codec_decoder", CodecDecoder(codec), (decoder_codes,),
        ["codec_codes"],["audio_24khz"],
        {"codec_codes":{2:"frames"},"audio_24khz":{1:"audio_samples"}})
 
-report["android_ready"] = len(report["exports"]) == 5
+report["android_ready"] = len(report["exports"]) == 12
 (OUT/"text-frontend.json").write_text(json.dumps({"char_to_id": TEXT_INDEX, "separator_id": TEXT_SEP, "normalization": "NFC; Turkish I/İ mapping; lowercase; collapse whitespace"}, ensure_ascii=False, indent=2), encoding="utf-8")
 (OUT/"export-report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
 if not report["android_ready"]:
