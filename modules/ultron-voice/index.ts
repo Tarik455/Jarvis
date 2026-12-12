@@ -6,7 +6,7 @@ type VoiceEvents = {
   onVoiceStatus: (event: { status: string }) => void;
   onNotificationPosted: (event: { app: string; title: string; text: string; packageName: string }) => void;
   onDictationResult: (event: { text: string }) => void;
-  onDictationStatus: (event: { status: string }) => void;
+  onDictationStatus: (event: { status: string; code?: number }) => void;
 };
 
 const NativeVoice = requireNativeModule('UltronVoice');
