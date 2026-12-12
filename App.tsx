@@ -204,9 +204,13 @@ function AppShell() {
     });
     const dictationStatusSub = UltronVoice.addListener('onDictationStatus', event => {
       if (event.status === 'listening') setDictating(true);
-      if (event.status === 'stopped') setDictating(false);
+      if (event.status === 'stopped') {
+        setDictating(false);
+        if (pendingCallDecisionRef.current) pendingCallDecisionRef.current = false;
+      }
       if (event.status === 'error') {
         setDictating(false);
+        if (pendingCallDecisionRef.current) pendingCallDecisionRef.current = false;
         setVoiceStatus(typeof event.code === 'number'
           ? `Ses tanıma tamamlanamadı (Android hata kodu: ${event.code}). Tekrar deneyebilirsin.`
           : 'Ses tanıma tamamlanamadı. Tekrar deneyebilirsin.');
