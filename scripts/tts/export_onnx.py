@@ -91,7 +91,7 @@ def export(name, module, args, input_names, output_names, dynamic_axes):
     with torch.no_grad():
         torch.onnx.export(module, args, str(path), input_names=input_names,
             output_names=output_names, dynamic_axes=dynamic_axes,
-            opset_version=17, do_constant_folding=True, dynamo=False)
+            opset_version=18, do_constant_folding=True, dynamo=False)
         onnx.checker.check_model(str(path))
         session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
         feed = {n: a.detach().cpu().numpy() for n,a in zip(input_names,args)}
