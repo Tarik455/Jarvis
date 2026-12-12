@@ -41,6 +41,16 @@ class UltronNotificationListenerService : NotificationListenerService() {
 
   override fun onListenerConnected() {
     super.onListenerConnected()
+    // Load the already-installed Gemma engine in the background. This removes
+    // cold-start model initialization from the first notification summary.
+    summaryScope.launch {
+      try {
+        UltronGemmaRuntime.prewarm(applicationContext)
+        android.util.Log.i("UltronNotifications", "Gemma bildirim motoru hazır.")
+      } catch (error: Exception) {
+        android.util.Log.w("UltronNotifications", "Gemma ön yükleme ertelendi; ilk kullanımda yeniden denenecek.", error)
+      }
+    }
     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
       .putBoolean("listener_connected", true)
       .putLong("listener_last_connected_at", System.currentTimeMillis())
@@ -190,6 +200,7 @@ class UltronNotificationListenerService : NotificationListenerService() {
       if (key != lastSpokenKey) {
         lastSpokenKey = key
         summaryScope.launch {
+          val summaryStartedAt = android.os.SystemClock.elapsedRealtime()
           val summary = try {
             val groupMessages = if (isWhatsAppGroup) extractWhatsAppGroupMessages(extras) else emptyList()
             val summaryText = if (groupMessages.isNotEmpty()) {
@@ -206,6 +217,10 @@ class UltronNotificationListenerService : NotificationListenerService() {
           } catch (_: Exception) {
             "Yeni bir $appLabel bildirimi aldın. ULTRON şu anda özetini oluşturamıyor."
           }
+          android.util.Log.i(
+            "UltronNotifications",
+            "Bildirim özeti ${android.os.SystemClock.elapsedRealtime() - summaryStartedAt} ms içinde hazırlandı."
+          )
           withContext(Dispatchers.Main) {
             if (!isDeviceLocked() || isUltronActive()) {
               UltronSpeechRuntime.speakNotification(applicationContext, summary, onError = { error ->
