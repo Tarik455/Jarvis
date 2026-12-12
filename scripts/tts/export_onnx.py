@@ -294,6 +294,28 @@ export("codec_decoder", codec_wrapper, (decoder_codes,),
        ["codec_codes"],["audio_24khz"],
        {"codec_codes":{2:"frames"},"audio_24khz":{1:"audio_samples"}})
 with torch.no_grad():
+    z_diag = codec.quantizer.decode(decoder_codes)
+    x_diag = codec.decoder.convnext(codec.decoder.up(codec.decoder.transformer(codec.decoder.inp(z_diag))))
+    mag_diag, phase_diag = codec.decoder.head(codec.decoder.norm(x_diag.transpose(1, 2))).float().transpose(1, 2).chunk(2, dim=1)
+    spec_diag = torch.polar(mag_diag.clamp(max=12).exp(), phase_diag)
+    frames_reference = torch.fft.irfft(spec_diag, codec_ops.N_FFT, dim=1, norm="backward") * codec_wrapper.window[None,:,None]
+    real_diag = mag_diag.clamp(max=12).exp() * torch.cos(phase_diag)
+    imag_diag = mag_diag.clamp(max=12).exp() * torch.sin(phase_diag)
+    frames_manual = (torch.matmul(codec_wrapper.cos_basis, real_diag * codec_wrapper.irfft_weights[None,:,None]) -
+                     torch.matmul(codec_wrapper.sin_basis, imag_diag * codec_wrapper.irfft_weights[None,:,None])) / codec_ops.N_FFT
+    frames_manual = frames_manual * codec_wrapper.window[None,:,None]
+    fft_error = float((frames_reference - frames_manual).abs().max())
+    nframes = frames_reference.shape[2]
+    out_len = (nframes - 1) * codec_ops.HOP + codec_ops.N_FFT
+    fold_y = F.fold(frames_reference, (1,out_len), (1,codec_ops.N_FFT), stride=(1,codec_ops.HOP))[:,0,0]
+    fold_env = F.fold(codec_wrapper.window.square()[None,:,None].expand(1,-1,nframes), (1,out_len),
+                      (1,codec_ops.N_FFT), stride=(1,codec_ops.HOP))[:,0,0]
+    conv_y = F.conv_transpose1d(frames_reference, codec_wrapper.overlap_kernel, stride=codec_ops.HOP)[:,0]
+    conv_env = F.conv_transpose1d(torch.ones((1,1,nframes)), codec_wrapper.window.square().view(1,1,-1),
+                                 stride=codec_ops.HOP)[:,0]
+    overlap_error = float((fold_y - conv_y).abs().max())
+    envelope_error = float((fold_env - conv_env).abs().max())
+    print(f"CODEC DIAGNOSTICS irfft={fft_error:.8g} overlap={overlap_error:.8g} envelope={envelope_error:.8g}")
     reference_audio = codec.decode(decoder_codes)
     exported_audio = codec_wrapper(decoder_codes)
     codec_error = float((reference_audio - exported_audio).abs().max())
