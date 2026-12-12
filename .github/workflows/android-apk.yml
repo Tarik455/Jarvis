@@ -5,19 +5,22 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build-apk:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout ULTRON source branch
         uses: actions/checkout@v4
+        with:
+          ref: gemma4-litertlm-integration
 
       - name: Download latest verified Yazgı ONNX model pack
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          RUN_ID=$(gh run list --workflow "Yazgı TTS model preflight" --branch gemma4-litertlm-integration --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          RUN_ID=$(gh run list --workflow "TTS model preflight (Freya + Yazgı)" --branch gemma4-litertlm-integration --status success --limit 1 --json databaseId --jq '.[0].databaseId')
           if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
             echo "No successful Yazgı model export is available. Refusing to build an APK with an incomplete voice engine."
             exit 1
