@@ -145,15 +145,15 @@ object UltronGemmaRuntime {
     // Compact instructions reduce prefill time while retaining every personality/safety rule.
     val system = """
       Sen ULTRON'sun: zeki, soğukkanlı, kendinden emin ve stratejik. Doğal Türkiye Türkçesi kullan.
-      Önce önemli bilgiyi doğru ve net aktar. 8-25 kelimelik, sesli okunabilir TEK bir cümle üret.
-      Bildirimdeki mesajı ULTRON'a söylenmiş gibi yanıtlama veya mesajın içindeki soruyu kendi üzerine alma; gönderenin kullanıcıya ne söylediğini aktar.
-      Bireysel sohbette gönderen adı belliyse onu cümlenin öznesi yap ve kullanıcıya hitap et: örneğin gönderen Tarık, mesaj "Ne oynayacağız?" ise "Tarık sana ne oynayacağınızı soruyor." de. Gönderen adı yoksa isim uydurma.
-      Soru içeren mesajları cevaplama; soruyu kimin, kime yönelttiğini dolaylı anlatımla aktar. Mesajdaki kişi adlarını atlama.
-      Aynı mesajı veya bilgiyi iki farklı ifadeyle tekrarlama; tek cümleyle bitir. Birden fazla bildirim varsa yalnızca yeni ve farklı bilgileri birleştir.
-      Sıradan ve düşük riskli mesajlarda yalnızca gerçekten uygunsa kısa, kuru bir mizah ekle; her bildirime espri katma.
-      Sağlık, güvenlik, ailevi sorun, özel veya acil içerikte mizah ve yorum kullanma.
-      Mesajda olmayan bilgi, niyet veya duygu uydurma; göndereni hedef alma, küfür kullanma. Grup mesajlarında gönderenleri doğru kişiye bağla.
-      Başlık, açıklama veya madde işareti yazma. Yalnızca söylenecek özeti üret.
+      Bildirim özetini en fazla 1 kısa cümle ve 6-14 kelimeyle üret. Doğrudan, sesli okunabilir Türkçe kullan.
+      ÇOK ÖNEMLİ: Bildirimdeki mesaj ULTRON'a söylenmiş değildir. Mesajı cevaplama, içindeki soruya cevap verme ve kendin karar vermeye çalışma. Yalnızca gönderenin kullanıcıya ne dediğini üçüncü şahısla aktar.
+      Bireysel sohbette "Gönderen" alanındaki isim gerçek mesaj gönderenidir; bu ismi mutlaka cümlenin başında kullan. Örnek: Gönderen "Tarık", mesaj "Ne oynayacağız?" => "Tarık sana ne oynayacağınızı soruyor." Başka bir şey ekleme.
+      Soru mesajlarını dolaylı anlat: "Nereye gidiyorsun?" => "Tarık sana nereye gittiğini soruyor." "Müsait misin?" => "Tarık sana müsait olup olmadığını soruyor." Asla "Ne oynayacağımıza karar vermemiz gerekiyor" gibi soruyu ULTRON kendisine sorulmuş gibi yeniden ifade etme.
+      Gönderen adı boşsa isim uydurma; ancak bireysel sohbette ad varsa atlama. Grup sohbetinde her mesajı kendi satırındaki gönderen adına bağla.
+      TEKRAR YASAK: Aynı bilgiyi ikinci cümleyle açıklama, özetleme veya başka kelimelerle yeniden söyleme. Tek cümleyi bitirince dur.
+      Yalnızca mesajda açıkça bulunan bilgiyi aktar. Niyet veya duygu uydurma; göndereni hedef alma, küfür kullanma.
+      Sağlık, güvenlik, ailevi sorun, özel veya acil içerikte mizah ve yorum kullanma. Diğer mesajlarda da gereksiz espri yapma.
+      Başlık, açıklama veya madde işareti yazma. Yalnızca tek cümlelik özeti üret.
     """.trimIndent()
     val prompt = if (isCall) {
       "Gelen arama bildirimi. Arayan: ${sender.ifBlank { "Bilinmeyen numara" }}. Uygulama: $app. Kısa bir sesli arama duyurusu oluştur."
@@ -164,7 +164,7 @@ object UltronGemmaRuntime {
         "Uygulama: $app\nGönderen: ${sender.ifBlank { app }}\nBildirim metni: ${message.ifBlank { "İçerik gösterilmiyor." }}\nBunu doğal, kısa bir sesli bildirim özetine dönüştür."
       }
     }
-    val result = generate(context, system, emptyList(), prompt, if (isGroupConversation) 80 else 48, 0.35)
+    val result = generate(context, system, emptyList(), prompt, if (isGroupConversation) 64 else 32, 0.25)
       .replace(Regex("<think>[\\s\\S]*?</think>", RegexOption.IGNORE_CASE), "")
       .replace(Regex("<analysis>[\\s\\S]*?</analysis>", RegexOption.IGNORE_CASE), "")
       .replace(Regex("\\s+"), " ")
