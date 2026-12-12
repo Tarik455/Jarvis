@@ -190,9 +190,15 @@ def export(name, module, args, input_names, output_names, dynamic_axes):
 
 # Bundle the exact built-in male-02 reference codes required by PrefixEncoder.
 voice_codes, voice_speaker = tts.voices["male-02"]
+reference_codes = voice_codes.detach().cpu().numpy().astype(np.int64)
 np.savez(OUT / "male-02-reference.npz",
-         codes=voice_codes.detach().cpu().numpy().astype(np.int64),
+         codes=reference_codes,
          speaker=voice_speaker.detach().cpu().numpy().astype(np.float32))
+reference_codes.tofile(OUT / "male-02-reference-codes.i64")
+(OUT / "male-02-reference.json").write_text(
+    json.dumps({"dtype": "int64", "shape": list(reference_codes.shape),
+                "speaker_shape": list(voice_speaker.shape)}, indent=2),
+    encoding="utf-8")
 ref = voice_codes[None].long()
 valid = torch.ones(ref.shape[:2], dtype=torch.bool)
 export("voice_conditioner", VoiceConditioner(model.voice),
@@ -349,6 +355,8 @@ with torch.no_grad():
         raise RuntimeError(f"Predictor KV cache reference parity failed: prefill={pred_prefill_error}, step={pred_step_error}")
 report["predictor_kv_reference_max_abs_error"] = {"prefill":pred_prefill_error,"step":pred_step_error}
 
+report["model_config"] = vars(model.cfg)
+report["codec_config"] = vars(codec.cfg)
 report["android_ready"] = len(report["exports"]) == 9
 (OUT/"text-frontend.json").write_text(json.dumps({"char_to_id": TEXT_INDEX, "separator_id": TEXT_SEP, "normalization": "NFC; Turkish I/İ mapping; lowercase; collapse whitespace"}, ensure_ascii=False, indent=2), encoding="utf-8")
 (OUT/"export-report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
