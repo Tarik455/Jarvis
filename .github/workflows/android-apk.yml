@@ -2,8 +2,6 @@ name: Build ULTRON Android APK
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ultron-mobile, ultron-chat-speed-text, gemma4-litertlm-integration]
 
 permissions:
   contents: read
