@@ -687,10 +687,10 @@ function AppShell() {
           <View style={s.modeNote}>
             <Text style={s.actionTitle}>YAZGI TTS · MALE-02</Text>
             <Text style={s.noteText2}>{yazgiStatus}</Text>
-            <Text style={s.noteText2}>Yerel ONNX erkek ses modeli. Kurulduğunda internet gerekmeden çalışır; modelde sorun olursa Android Türkçe TTS yedek olarak devreye girer.</Text>
+            <Text style={s.noteText2}>Yazgı paketi deneysel; anlaşılabilirlik ve cihaz testi tamamlanana kadar konuşmada kullanılmıyor. Şu anda daha anlaşılır olması için Android Türkçe TTS kullanılıyor.</Text>
           </View>
           {!yazgiInstalled && <Pressable style={s.primary} onPress={installYazgiPack} disabled={yazgiBusy}><Text style={s.primaryText}>{yazgiBusy ? 'YAZGI KURULUYOR…' : 'YAZGI MALE-02 MODELİNİ KUR'}</Text></Pressable>}
-          {yazgiInstalled && <View style={s.settingChoice}><Text style={[s.settingChoiceText,s.settingChoiceTextActive]}>YAZGI HAZIR · ONNX</Text></View>}
+          {yazgiInstalled && <View style={s.settingChoice}><Text style={[s.settingChoiceText,s.settingChoiceTextActive]}>YAZGI PAKETİ KURULU · TEST BEKLİYOR</Text></View>}
           <Action title="ULTRON SESLENDİRME" sub={voice?'Açık · yazılı yanıt + ses':'Kapalı · yalnızca yazılı yanıt'} onPress={toggleVoice}/>
           <Pressable style={s.primary} onPress={()=>speak('Sistemler çevrimiçi. Komutunu bekliyorum.')}><Text style={s.primaryText}>ULTRON SESİNİ DİNLE</Text></Pressable>
           <Text style={s.groupTitle}>YEREL YAPAY ZEKÂ · CİHAZ ÜZERİNDE</Text>
