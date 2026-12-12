@@ -11,6 +11,7 @@ import java.nio.FloatBuffer
 import java.nio.LongBuffer
 import java.text.Normalizer
 import java.util.Locale
+import java.util.Random
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 
@@ -54,6 +55,9 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
     }
   }
   private val cancelled = AtomicBoolean(false)
+  // Match Yazgı reference generation: temperature 0.8/top-k 50 for level 1,
+  // temperature 0.3/unrestricted sampling for residual levels.
+  private val samplingRandom = Random()
   private val dim = modelConfig.getInt("dim")
   private val heads = modelConfig.getInt("heads")
   private val layers = modelConfig.getInt("layers")
@@ -112,9 +116,10 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
     cachedLastHidden = prefillHidden.copyOfRange((prefixLength - 1) * dim, prefixLength * dim)
     var firstLogits = prefill.floats("first_logits")
     val logitsWidth = firstLogits.size / prefixLength
-    var firstCode = argmax(firstLogits, (prefixLength - 1) * logitsWidth, logitsWidth)
+    var firstCode = sampleLogits(firstLogits, (prefixLength - 1) * logitsWidth, logitsWidth, 0.8f, 50)
     val frames = ArrayList<LongArray>()
-    val maxFrames = 900
+    // Keep the same text-dependent generation limit as upstream Yazgı TTS.
+    val maxFrames = 40 + 2 * ids.size
     while (frames.size < maxFrames && firstCode < codebook && !cancelled.get()) {
       val frameCodes = LongArray(16)
       frameCodes[0] = firstCode.toLong()
@@ -147,7 +152,7 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
         ))
         val allLogits = step.floats("all_head_logits")
         val codeWidth = allLogits.size / 16
-        frameCodes[level + 1] = argmax(allLogits, level * codeWidth, codeWidth).toLong()
+        frameCodes[level + 1] = sampleLogits(allLogits, level * codeWidth, codeWidth, 0.3f, 0).toLong()
         predK = step.floats("present_key")
         predV = step.floats("present_value")
         predLength = total
@@ -170,7 +175,7 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
       talkerLength = nextLength
       cachedLastHidden = talkerStep.floats("hidden_out")
       firstLogits = talkerStep.floats("first_logits")
-      firstCode = argmax(firstLogits, 0, firstLogits.size)
+      firstCode = sampleLogits(firstLogits, 0, firstLogits.size, 0.8f, 50)
     }
     if (cancelled.get()) throw java.util.concurrent.CancellationException("Yazgı ses üretimi iptal edildi.")
     require(frames.isNotEmpty()) { "Yazgı ses modeli boş çıktı üretti." }
@@ -202,17 +207,40 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
     return out
   }
 
-  private fun argmax(values: FloatArray, offset: Int, count: Int): Int {
+  /**
+   * Mirrors yazgi_tts.model.sample(): temperature scaling, optional top-k,
+   * then categorical sampling. Greedy argmax at every codec level collapses
+   * the learned residual-code distribution and can decode as broadband hiss.
+   */
+  private fun sampleLogits(values: FloatArray, offset: Int, count: Int, temperature: Float, topK: Int): Int {
     require(offset >= 0 && count > 0 && offset + count <= values.size) {
       "Yazgı logits çıktısının boyutu geçersiz."
     }
-    var best = 0
-    var bestValue = Float.NEGATIVE_INFINITY
-    for (i in 0 until count) {
-      val value = values[offset + i]
-      if (value > bestValue) { bestValue = value; best = i }
+    require(temperature > 0f && temperature.isFinite()) { "Yazgı örnekleme sıcaklığı geçersiz." }
+
+    val candidates = (0 until count)
+      .filter { values[offset + it].isFinite() }
+      .sortedByDescending { values[offset + it] }
+      .let { ranked -> if (topK > 0) ranked.take(minOf(topK, ranked.size)) else ranked }
+    require(candidates.isNotEmpty()) { "Yazgı logits çıktısında geçerli değer bulunamadı." }
+
+    val maxLogit = values[offset + candidates.first()].toDouble() / temperature.toDouble()
+    val weights = DoubleArray(candidates.size)
+    var total = 0.0
+    for (i in candidates.indices) {
+      val scaled = values[offset + candidates[i]].toDouble() / temperature.toDouble()
+      val weight = kotlin.math.exp(scaled - maxLogit)
+      weights[i] = weight
+      total += weight
     }
-    return best
+    require(total.isFinite() && total > 0.0) { "Yazgı örnekleme dağılımı geçersiz." }
+
+    var draw = samplingRandom.nextDouble() * total
+    for (i in candidates.indices) {
+      draw -= weights[i]
+      if (draw <= 0.0) return candidates[i]
+    }
+    return candidates.last()
   }
 
   private fun longTensor(data: LongArray, shape: LongArray) =
