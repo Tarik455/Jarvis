@@ -309,7 +309,7 @@ function AppShell() {
           researchAvailable = true;
           setOnline(true);
           setSources(results);
-          researchContext = results.map((item, i) => `[Kaynak ${i + 1}] ${item.title}\n${item.extract}\nURL: ${item.url}`).join('\n\n');
+          researchContext = results.slice(0, 3).map((item, i) => `[Kaynak ${i + 1}] ${item.title}\n${item.extract.slice(0, 420)}\nURL: ${item.url}`).join('\n\n');
           if (!results.length) researchContext = 'İnternet bağlantısı mevcut; ancak arama sağlayıcısı bu sorgu için kullanılabilir kaynak döndürmedi.';
         } catch {
           setOnline(false);
@@ -318,10 +318,10 @@ function AppShell() {
         }
       }
       if (localModelReady) {
-        const history = messages.slice(-4).map(m => ({ role: m.role, content: m.text })) as { role: 'user' | 'assistant'; content: string }[];
+        const history = messages.slice(-4).map(m => ({ role: m.role, content: m.text.slice(-650) })) as { role: 'user' | 'assistant'; content: string }[];
         const userContent = researchRequested
           ? researchAvailable
-            ? `Kullanıcının sorusu: ${text}\n\nİnternet araştırma sonuçları:\n${researchContext}\n\nGörevin: Bu kaynakları tek bir doğal, sohbet tarzı Türkçe yanıtta sentezle. Arama sonuçlarını ham liste olarak tekrarlama. Kaynakların desteklediği iddiaların sonuna [1], [2] gibi numaralar koy. Kaynakta olmayan bilgiyi uydurma; çelişki ve belirsizlikleri açıkça belirt. Yanıtın sonunda ayrı bir bağlantı kataloğu oluşturma.`
+            ? `Soru: ${text}\n\nAraştırma bulguları:\n${researchContext}\n\nBulguları kullanarak doğrudan soruyu cevapla. İlk cümlede sonucu söyle. Doğal ve kısa Türkçe konuş; kaynakları ham listeleme. İlgili iddialara [1], [2] ekle. Kaynaklar soruyu cevaplamıyorsa bunu açıkça belirt, bilgi uydurma.`
             : `Kullanıcının araştırma isteği: ${text}\n\nDurum: ${researchContext}\n\nGörevin: Çevrimdışı bilgi sınırlarını dürüstçe belirt. Bildiğin genel bilgileri paylaşabilirsin; güncel veriyi, kaynakları veya doğrulayamadığın ayrıntıları uydurma.`
           : text;
         answer = await askLocalModel([
