@@ -1,9 +1,6 @@
 package com.tarik.ultron.voice
 
 import android.content.Context
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
 import android.os.Process
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
@@ -37,7 +34,6 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
   private val modelConfig = JSONObject(File(root, "model-config.json").readText()).getJSONObject("model")
   private val frontend = JSONObject(File(root, "text-frontend.json").readText())
   private val charIds = frontend.getJSONObject("char_to_id")
-  private val separatorId = frontend.getInt("separator_id")
   private val refMeta = JSONObject(File(root, "male-02-reference.json").readText())
   private val refShape = refMeta.getJSONArray("shape")
   private val referenceCodes = LongArray(File(root, "male-02-reference-codes.i64").length().toInt() / 8).also { out ->
@@ -76,9 +72,16 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
     Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
     val ids = tokenize(text)
     require(ids.isNotEmpty()) { "Yazgı için metinde desteklenen Türkçe karakter bulunamadı." }
-    val refFrames = if (refShape.length() > 1) refShape.getInt(0) else refShape.getInt(0)
+    require(refShape.length() == 1 || refShape.length() == 2) {
+      "Yazgı male-02 referans kodlarının boyutu desteklenmiyor."
+    }
+    val refFrames = refShape.getInt(0)
     val refTensorShape = if (refShape.length() == 1) longArrayOf(1, refFrames.toLong())
       else longArrayOf(1, refFrames.toLong(), refShape.getInt(1).toLong())
+    val expectedReferenceValues = refTensorShape.fold(1L) { total, value -> total * value }
+    require(referenceCodes.size.toLong() == expectedReferenceValues) {
+      "Yazgı male-02 referans kodlarının dosya boyutu model bilgisiyle uyuşmuyor."
+    }
     val validShape = longArrayOf(1, refFrames.toLong())
     val valid = Array(1) { BooleanArray(refFrames) { true } }
     val prefixResult = run(prefix, mapOf(
@@ -119,7 +122,7 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
       var predV = FloatArray(predK.size)
       var predLength = 0
       val seed = run(predictor, mapOf(
-        "hidden" to floatTensor(handoffVector(firstLogits, prefixLength, logitsWidth), longArrayOf(1, 1, predDim.toLong())),
+        "hidden" to floatTensor(handoffVector(), longArrayOf(1, 1, predDim.toLong())),
         "positions" to longTensor(longArrayOf(0), longArrayOf(1, 1)),
         "attention_mask" to boolTensor(Array(1) { Array(1) { arrayOf(booleanArrayOf(true)) } }, longArrayOf(1, 1, 1, 1)),
         "past_key" to floatTensor(predK, longArrayOf(predLayers.toLong(), 1, predHeads.toLong(), 0, predictorHeadDim.toLong())),
@@ -169,6 +172,7 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
       firstLogits = talkerStep.floats("first_logits")
       firstCode = argmax(firstLogits, 0, firstLogits.size)
     }
+    if (cancelled.get()) throw java.util.concurrent.CancellationException("Yazgı ses üretimi iptal edildi.")
     require(frames.isNotEmpty()) { "Yazgı ses modeli boş çıktı üretti." }
     val codecCodes = LongArray(16 * frames.size)
     for (t in frames.indices) for (level in 0 until 16) codecCodes[level * frames.size + t] = frames[t][level]
@@ -177,10 +181,10 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
     )).floats("audio_24khz")
   }
 
-  private fun handoffVector(logits: FloatArray, length: Int, width: Int): FloatArray {
-    // The talker hidden state, not its code logits, is projected into predictor space.
-    // Prefix prefill's hidden output is cached separately by the ONNX graph result.
+  private fun handoffVector(): FloatArray {
+    // Project the latest talker hidden state, not the code logits, into predictor space.
     val lastHidden = cachedLastHidden
+    require(lastHidden.size == dim) { "Yazgı talker hidden durumu beklenen boyutta değil." }
     return run(handoff, mapOf("talker_hidden" to floatTensor(lastHidden, longArrayOf(1, dim.toLong()))))
       .floats("handoff")
   }
@@ -199,6 +203,9 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
   }
 
   private fun argmax(values: FloatArray, offset: Int, count: Int): Int {
+    require(offset >= 0 && count > 0 && offset + count <= values.size) {
+      "Yazgı logits çıktısının boyutu geçersiz."
+    }
     var best = 0
     var bestValue = Float.NEGATIVE_INFINITY
     for (i in 0 until count) {
@@ -212,8 +219,16 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
     OnnxTensor.createTensor(env, LongBuffer.wrap(data), shape)
   private fun floatTensor(data: FloatArray, shape: LongArray) =
     OnnxTensor.createTensor(env, FloatBuffer.wrap(data), shape)
-  private fun boolTensor(data: Any, shape: LongArray): OnnxTensor =
-    OnnxTensor.createTensor(env, data)
+  private fun boolTensor(data: Any, shape: LongArray): OnnxTensor {
+    // ONNX Runtime infers BOOL tensor dimensions from the nested BooleanArray.
+    val tensor = OnnxTensor.createTensor(env, data)
+    if (!tensor.info.shape.contentEquals(shape)) {
+      val actual = tensor.info.shape.joinToString("x")
+      tensor.close()
+      throw IllegalArgumentException("Yazgı maske boyutu uyuşmuyor: beklenen ${shape.joinToString("x")}, gelen $actual")
+    }
+    return tensor
+  }
 
   private fun run(session: OrtSession, inputs: Map<String, OnnxTensor>): TensorOutputs {
     try {
