@@ -1,19 +1,28 @@
 package com.tarik.ultron.voice
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.CancellationException
+import java.util.concurrent.Executors
 
 /**
- * Tek ortak Türkçe konuşma motoru.
- * Yazgı, gerçek cihazda anlaşılabilirlik/parity testi tamamlanana kadar devre dışıdır.
- * Bu sırada cihazın Türkçe Android TTS motoru kullanılır.
+ * Tek ortak konuşma yolu: önce cihaz içindeki Yazgı male-02, hata/model yoksa
+ * Android Türkçe TTS yedeği. Sohbet ve bildirimler aynı API'yi kullanır.
  */
 object UltronSpeechRuntime {
+  private const val SAMPLE_RATE = 24_000
+  private const val SPEECH_RATE = 0.92f
+  private const val YAZGI_PLAYBACK_RATE = (SAMPLE_RATE * SPEECH_RATE).toInt()
+
   @Volatile var isSpeaking: Boolean = false
     private set
 
@@ -25,12 +34,18 @@ object UltronSpeechRuntime {
 
   private val mainHandler = Handler(Looper.getMainLooper())
   private val queue = ArrayDeque<SpeechJob>()
+  private val inferenceExecutor = Executors.newSingleThreadExecutor { runnable ->
+    Thread(runnable, "Ultron-Yazgi-TTS").apply { isDaemon = true }
+  }
+
   @Volatile private var engine: TextToSpeech? = null
   @Volatile private var initialized = false
   @Volatile private var initializationFailed = false
   @Volatile private var appContext: Context? = null
-  private var activeJob: SpeechJob? = null
+  @Volatile private var activeTrack: AudioTrack? = null
+  @Volatile private var modelInstallAttempted = false
   @Volatile private var speechGeneration = 0L
+  private var activeJob: SpeechJob? = null
 
   fun speak(
     context: Context,
@@ -50,54 +65,6 @@ object UltronSpeechRuntime {
     }
   }
 
-  private fun ensureEngine(context: Context) {
-    if (engine != null || initializationFailed) return
-    engine = TextToSpeech(context) { status ->
-      mainHandler.post {
-        val tts = engine
-        if (status != TextToSpeech.SUCCESS || tts == null) {
-          initializationFailed = true
-          val error = IllegalStateException("Android Türkçe ses motoru başlatılamadı.")
-          while (queue.isNotEmpty()) queue.removeFirst().onError(error)
-          isSpeaking = false
-          return@post
-        }
-        val languageResult = tts.setLanguage(Locale("tr", "TR"))
-        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
-          languageResult == TextToSpeech.LANG_NOT_SUPPORTED
-        ) {
-          initializationFailed = true
-          val error = IllegalStateException("Cihazda Türkçe ses verisi bulunamadı. Android metin okuma ayarlarından Türkçe ses yüklenmeli.")
-          while (queue.isNotEmpty()) queue.removeFirst().onError(error)
-          isSpeaking = false
-          return@post
-        }
-        // Keep normal articulation; the previous very low pitch made speech harder to understand.
-        tts.setSpeechRate(0.92f)
-        tts.setPitch(1.0f)
-        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-          override fun onStart(utteranceId: String?) {}
-          override fun onDone(utteranceId: String?) {
-            mainHandler.post {
-              activeJob?.onComplete()
-              activeJob = null
-              startNext()
-            }
-          }
-          @Deprecated("Deprecated in Java")
-          override fun onError(utteranceId: String?) {
-            mainHandler.post { failActive(IllegalStateException("Android Türkçe seslendirme başarısız oldu.")) }
-          }
-          override fun onError(utteranceId: String?, errorCode: Int) {
-            mainHandler.post { failActive(IllegalStateException("Android Türkçe seslendirme hatası: $errorCode")) }
-          }
-        })
-        initialized = true
-        startNext()
-      }
-    }
-  }
-
   private fun startNext() {
     if (activeJob != null) {
       isSpeaking = true
@@ -107,30 +74,191 @@ object UltronSpeechRuntime {
       isSpeaking = false
       return
     }
-    val context = appContext
-    if (!initialized) {
-      if (context != null) ensureEngine(context)
-      isSpeaking = queue.isNotEmpty()
-      return
-    }
-    if (initializationFailed) {
-      val error = IllegalStateException("Türkçe ses motoru kullanılamıyor.")
-      while (queue.isNotEmpty()) queue.removeFirst().onError(error)
-      isSpeaking = false
+
+    val context = appContext ?: run {
+      val job = queue.removeFirst()
+      job.onError(IllegalStateException("Android uygulama bağlamı kullanılamıyor."))
+      startNext()
       return
     }
     val job = queue.removeFirst()
     activeJob = job
     isSpeaking = true
-    val result = engine?.speak(job.text, TextToSpeech.QUEUE_ADD, null, UUID.randomUUID().toString())
-    if (result != TextToSpeech.SUCCESS) {
-      failActive(IllegalStateException("Android ses motoru konuşmayı başlatamadı."))
+    val generation = speechGeneration
+
+    inferenceExecutor.execute {
+      try {
+        // Model paketi APK assets içindeyse ilk konuşmada uygulamanın özel alanına kurulur.
+        if (!modelInstallAttempted && !YazgiModelPack.isInstalled(context)) {
+          try {
+            YazgiModelPack.install(context)
+          } finally {
+            modelInstallAttempted = true
+          }
+        }
+        if (generation != speechGeneration) throw CancellationException("Konuşma iptal edildi.")
+        val audio = YazgiOnnxRuntime.get(context).synthesize(job.text)
+        if (generation != speechGeneration) throw CancellationException("Konuşma iptal edildi.")
+        validateAudio(audio)
+        playYazgiAudio(audio, generation)
+        mainHandler.post {
+          if (generation == speechGeneration && activeJob === job) finishActiveSuccessfully()
+        }
+      } catch (error: Throwable) {
+        if (generation != speechGeneration || error is CancellationException) return@execute
+        // Yazgı paketi bulunamazsa veya ONNX üretimi başarısız olursa konuşma kaybolmasın.
+        mainHandler.post {
+          if (generation == speechGeneration && activeJob === job) startAndroidFallback(job)
+        }
+      }
     }
   }
 
-  private fun failActive(error: Throwable) {
-    activeJob?.onError(error)
+  private fun validateAudio(audio: FloatArray) {
+    require(audio.isNotEmpty()) { "Yazgı boş ses üretti." }
+    var peak = 0f
+    for (sample in audio) {
+      require(sample.isFinite()) { "Yazgı geçersiz ses örneği üretti." }
+      peak = maxOf(peak, kotlin.math.abs(sample))
+    }
+    require(peak > 1e-6f) { "Yazgı sessiz ses üretti." }
+  }
+
+  private fun playYazgiAudio(audio: FloatArray, generation: Long) {
+    val minBuffer = AudioTrack.getMinBufferSize(
+      SAMPLE_RATE,
+      AudioFormat.CHANNEL_OUT_MONO,
+      AudioFormat.ENCODING_PCM_16BIT
+    )
+    check(minBuffer > 0) { "Android ses çıkışı başlatılamadı: buffer=$minBuffer" }
+
+    val track = AudioTrack(
+      AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build(),
+      AudioFormat.Builder()
+        .setSampleRate(SAMPLE_RATE)
+        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+        .build(),
+      maxOf(minBuffer, 8_192),
+      AudioTrack.MODE_STREAM,
+      AudioManager.AUDIO_SESSION_ID_GENERATE
+    )
+    check(track.state == AudioTrack.STATE_INITIALIZED) {
+      track.release()
+      "Yazgı ses kanalı oluşturulamadı."
+    }
+
+    activeTrack = track
+    try {
+      // 24 kHz kaynağı 0.92 hızda çalar; aynı zamanda istenen daha tok tonu korur.
+      track.playbackRate = YAZGI_PLAYBACK_RATE
+      track.play()
+      val chunkSize = 4_096
+      var offset = 0
+      while (offset < audio.size && generation == speechGeneration) {
+        val count = minOf(chunkSize, audio.size - offset)
+        val pcm = ShortArray(count) { index ->
+          (audio[offset + index].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
+        }
+        val written = track.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
+        check(written > 0) { "Yazgı ses verisi hoparlöre aktarılamadı: $written" }
+        offset += written
+      }
+      while (generation == speechGeneration &&
+        track.playbackHeadPosition.toLong() < audio.size.toLong()
+      ) {
+        Thread.sleep(20)
+      }
+      if (generation != speechGeneration) throw CancellationException("Konuşma iptal edildi.")
+    } finally {
+      if (activeTrack === track) activeTrack = null
+      try {
+        if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop()
+      } catch (_: Exception) {}
+      track.release()
+    }
+  }
+
+  private fun startAndroidFallback(job: SpeechJob) {
+    val context = appContext
+    if (context == null) {
+      finishActiveWithError(IllegalStateException("Android uygulama bağlamı kullanılamıyor."))
+      return
+    }
+    if (!initialized) {
+      ensureAndroidEngine(context)
+      return
+    }
+    if (initializationFailed) {
+      finishActiveWithError(IllegalStateException("Yazgı kullanılamadı ve Android Türkçe ses motoru da başlatılamadı."))
+      return
+    }
+    val result = engine?.speak(
+      job.text,
+      TextToSpeech.QUEUE_FLUSH,
+      null,
+      UUID.randomUUID().toString()
+    )
+    if (result != TextToSpeech.SUCCESS) {
+      finishActiveWithError(IllegalStateException("Yazgı kullanılamadı; Android ses yedeği konuşmayı başlatamadı."))
+    }
+  }
+
+  private fun ensureAndroidEngine(context: Context) {
+    if (engine != null || initializationFailed) return
+    engine = TextToSpeech(context) { status ->
+      mainHandler.post {
+        val tts = engine
+        if (status != TextToSpeech.SUCCESS || tts == null) {
+          initializationFailed = true
+          finishActiveWithError(IllegalStateException("Android Türkçe ses motoru başlatılamadı."))
+          return@post
+        }
+        val languageResult = tts.setLanguage(Locale("tr", "TR"))
+        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+          languageResult == TextToSpeech.LANG_NOT_SUPPORTED
+        ) {
+          initializationFailed = true
+          finishActiveWithError(IllegalStateException("Cihazda Türkçe ses verisi bulunamadı. Android metin okuma ayarlarından Türkçe ses yüklenmeli."))
+          return@post
+        }
+        tts.setSpeechRate(SPEECH_RATE)
+        tts.setPitch(1.0f)
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+          override fun onStart(utteranceId: String?) {}
+          override fun onDone(utteranceId: String?) {
+            mainHandler.post { finishActiveSuccessfully() }
+          }
+          @Deprecated("Deprecated in Java")
+          override fun onError(utteranceId: String?) {
+            mainHandler.post { finishActiveWithError(IllegalStateException("Android Türkçe seslendirme başarısız oldu.")) }
+          }
+          override fun onError(utteranceId: String?, errorCode: Int) {
+            mainHandler.post { finishActiveWithError(IllegalStateException("Android Türkçe seslendirme hatası: $errorCode")) }
+          }
+        })
+        initialized = true
+        activeJob?.let { startAndroidFallback(it) }
+      }
+    }
+  }
+
+  private fun finishActiveSuccessfully() {
+    val job = activeJob ?: return
     activeJob = null
+    isSpeaking = false
+    job.onComplete()
+    startNext()
+  }
+
+  private fun finishActiveWithError(error: Throwable) {
+    val job = activeJob ?: return
+    activeJob = null
+    isSpeaking = false
+    job.onError(error)
     startNext()
   }
 
@@ -138,6 +266,9 @@ object UltronSpeechRuntime {
     mainHandler.post {
       queue.clear()
       speechGeneration++
+      YazgiOnnxRuntime.stopCurrent()
+      try { activeTrack?.pause(); activeTrack?.flush(); activeTrack?.stop() } catch (_: Exception) {}
+      activeTrack = null
       engine?.stop()
       activeJob = null
       isSpeaking = false
@@ -148,13 +279,18 @@ object UltronSpeechRuntime {
     mainHandler.post {
       queue.clear()
       speechGeneration++
+      YazgiOnnxRuntime.stopCurrent()
+      try { activeTrack?.stop() } catch (_: Exception) {}
+      activeTrack = null
       activeJob = null
       engine?.stop()
       engine?.shutdown()
       engine = null
       initialized = false
       initializationFailed = false
+      modelInstallAttempted = false
       isSpeaking = false
+      YazgiOnnxRuntime.shutdown()
     }
   }
 }
