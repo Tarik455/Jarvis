@@ -142,13 +142,13 @@ object UltronSpeechRuntime {
           "Android metin okuma ayarlarından Türkçe erkek sesi yükle/seç. Bulunan sesler: $available"
       )
     }
-    check(tts.setVoice(selected) == TextToSpeech.SUCCESS) {
-      "Seçilen Türkçe erkek sesi etkinleştirilemedi: ${selected.name}"
-    }
     val languageResult = tts.setLanguage(Locale("tr", "TR"))
     check(languageResult != TextToSpeech.LANG_MISSING_DATA &&
       languageResult != TextToSpeech.LANG_NOT_SUPPORTED) {
       "Cihazda Türkçe TTS desteği bulunamadı."
+    }
+    check(tts.setVoice(selected) == TextToSpeech.SUCCESS) {
+      "Seçilen Türkçe erkek sesi etkinleştirilemedi: ${selected.name}"
     }
   }
 
