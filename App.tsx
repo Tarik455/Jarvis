@@ -72,6 +72,9 @@ function AppShell() {
   const [messages, setMessages] = useState<Message[]>([]);
   const chatScrollRef = useRef<ScrollView>(null);
   const [busy, setBusy] = useState(false);
+  const [typingMessageId, setTypingMessageId] = useState<number | null>(null);
+  const [typedText, setTypedText] = useState('');
+  const typingTargetRef = useRef('');
   const [dictating, setDictating] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -105,6 +108,21 @@ function AppShell() {
   const [selectedInstagramDms, setSelectedInstagramDms] = useState<string[]>([]);
   const [lastNotificationText, setLastNotificationText] = useState('Henüz bildirim alınmadı.');
   const pendingVoiceCommand = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (typingMessageId === null) return;
+    const target = typingTargetRef.current;
+    let index = 0;
+    const timer = setInterval(() => {
+      index = Math.min(index + 4, target.length);
+      setTypedText(target.slice(0, index));
+      if (index >= target.length) {
+        clearInterval(timer);
+        setTypingMessageId(null);
+      }
+    }, 28);
+    return () => clearInterval(timer);
+  }, [typingMessageId]);
 
   useEffect(() => {
     const showSub = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
@@ -265,6 +283,10 @@ function AppShell() {
   const send = async (voiceText?: string): Promise<void> => {
     const text = (voiceText ?? prompt).trim();
     if (!text || busy) return;
+    if (typingMessageId !== null) {
+      setTypedText(typingTargetRef.current);
+      setTypingMessageId(null);
+    }
     setPrompt(''); setBusy(true); setSources([]);
     const communicationHandled = await handleCommunicationCommand(text);
     if (!communicationHandled) {
@@ -342,6 +364,9 @@ function AppShell() {
     } catch (error) {
       answer = error instanceof Error ? `İşlem tamamlanamadı: ${error.message}` : 'ULTRON şu anda yanıt oluşturamadı.';
     }
+    typingTargetRef.current = answer;
+    setTypedText('');
+    setTypingMessageId(botId);
     setMessages(old => [...old, { id: botId, role: 'assistant', text: answer }]);
     await saveMessage('assistant', answer);
     speak(answer);
@@ -508,7 +533,7 @@ function AppShell() {
           </View>
           <View style={s.chatHistoryPanel}>
             <ScrollView ref={chatScrollRef} style={s.chatHistory} contentContainerStyle={s.chatHistoryContent} keyboardShouldPersistTaps="handled" onContentSizeChange={() => chatScrollRef.current?.scrollToEnd({ animated: true })}>
-              {messages.length===0 ? <View style={s.chatWelcome}><Text style={s.chatWelcomeMark}>U</Text><Text style={s.chatWelcomeTitle}>SİSTEM ÇEVRİMİÇİ</Text><Text style={s.chatWelcomeText}>Nasıl yardımcı olabilirim?</Text></View> : messages.map(m=><View key={m.id} style={[s.bubble,m.role==='user'?s.userBubble:s.botBubble]}><Text style={s.role}>{m.role==='user'?'SEN':'ULTRON'}</Text><Text style={s.message}>{m.text}</Text>{m.role==='assistant' && sources.length>0 && m.id===messages.filter(x=>x.role==='assistant').slice(-1)[0]?.id && <View style={s.inlineSources}><Text style={s.inlineSourceHeading}>KAYNAK NOTLARI</Text>{sources.map((source,i)=><Pressable key={source.url+i} onPress={()=>openExternal(source.url,'Kaynak')}><Text style={s.inlineSourceText}>[{i+1}] {source.title} ↗</Text></Pressable>)}</View>}</View>)}
+              {messages.length===0 ? <View style={s.chatWelcome}><Text style={s.chatWelcomeMark}>U</Text><Text style={s.chatWelcomeTitle}>SİSTEM ÇEVRİMİÇİ</Text><Text style={s.chatWelcomeText}>Nasıl yardımcı olabilirim?</Text></View> : messages.map(m=><View key={m.id} style={[s.bubble,m.role==='user'?s.userBubble:s.botBubble]}><Text style={s.role}>{m.role==='user'?'SEN':'ULTRON'}</Text><Text style={s.message}>{m.id===typingMessageId ? typedText : m.text}{m.id===typingMessageId ? <Text style={{color:red}}>▍</Text> : null}</Text>{m.role==='assistant' && sources.length>0 && m.id===messages.filter(x=>x.role==='assistant').slice(-1)[0]?.id && <View style={s.inlineSources}><Text style={s.inlineSourceHeading}>KAYNAK NOTLARI</Text>{sources.map((source,i)=><Pressable key={source.url+i} onPress={()=>openExternal(source.url,'Kaynak')}><Text style={s.inlineSourceText}>[{i+1}] {source.title} ↗</Text></Pressable>)}</View>}</View>)}
               {busy && <View style={[s.bubble,s.botBubble]}><Text style={s.role}>ULTRON</Text><Text style={s.thinking}>Yanıt hazırlanıyor…</Text></View>}
             </ScrollView>
           </View>
