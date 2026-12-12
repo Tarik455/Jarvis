@@ -40,6 +40,11 @@ jobs:
           TTS_PREFLIGHT_OUT: tts-preflight
         run: python scripts/tts/model_preflight.py
 
+      - name: Inspect real model graph and export interfaces
+        env:
+          HF_HUB_ENABLE_HF_TRANSFER: "0"
+        run: python scripts/tts/inspect_export_graph.py
+
       - name: Upload reference audio and module inventory
         if: always()
         uses: actions/upload-artifact@v4
