@@ -354,18 +354,31 @@ function AppShell() {
   const send = async (voiceText?: string): Promise<void> => {
     const text = (voiceText ?? prompt).trim();
     if (!text || busy) return;
-    const endVoiceSession = /^(?:ultron[,.! ]*)?(?:arama modunu kapat|aramayı bitir|aramayi bitir|sohbeti bitir|dinlemeyi durdur|dinlemeyi kapat)$/i.test(text.toLocaleLowerCase('tr-TR').trim());
+    const endVoiceSession = /^(?:(?:hey|lan|naber)\\s+ultron[,.! ]*)?(?:arama(?:\\s+modunu)?\\s+(?:kapat|bitir)|aramayı\\s+(?:kapat|bitir)|aramayi\\s+(?:kapat|bitir)|sohbeti\\s+bitir|dinlemeyi\\s+(?:durdur|kapat)|görüşürüz|goruşuruz|iyi geceler|bay bay|tamam kapat)$/i.test(text.toLocaleLowerCase('tr-TR').trim());
     if (wakeListening && endVoiceSession) {
       setPrompt('');
+      setBusy(true);
       const userMessage: Message = { id: Date.now(), role: 'user', text };
-      const assistantMessage: Message = { id: Date.now() + 1, role: 'assistant', text: 'Arama modunu kapatıyorum.' };
-      setMessages(old => [...old, userMessage, assistantMessage]);
+      setMessages(old => [...old, userMessage]);
       await saveMessage('user', text);
-      await saveMessage('assistant', assistantMessage.text);
+      let farewell = 'Pekâlâ. Şimdilik sessizliğe geçiyorum; çağırdığında yine buradayım.';
+      if (localModelReady) {
+        try {
+          farewell = (await askLocalModel([
+            { role: 'system', content: ULTRON_PERSONALITY.systemPrompt + '\\n\\nKullanıcı sesli sohbeti bitirmek istiyor. ULTRON kişiliğine tamamen uygun, kısa, doğal, bağlama göre değişen bir vedalaşma cümlesi üret. Robotik sabit kalıp kullanma, arama modunu kapattığını doğal biçimde belli et. Yalnızca söylenecek cümleyi yaz.' },
+            ...messages.slice(-4).map(m => ({ role: m.role, content: m.text.slice(-320) })) as { role: 'user' | 'assistant'; content: string }[],
+            { role: 'user', content: text }
+          ])).trim() || farewell;
+        } catch { /* Use the brief personality-style fallback if local generation fails. */ }
+      }
+      const assistantMessage: Message = { id: Date.now() + 1, role: 'assistant', text: farewell };
+      setMessages(old => [...old, assistantMessage]);
+      await saveMessage('assistant', farewell);
       await UltronVoice.stopWakeWord().catch(() => false);
       setWakeListening(false);
       setVoiceStatus('Arama modu kapatıldı.');
-      void UltronVoice.speak(assistantMessage.text).catch(() => {});
+      setBusy(false);
+      void UltronVoice.speak(farewell).catch(() => {});
       return;
     }
     if (typingMessageId !== null) {
