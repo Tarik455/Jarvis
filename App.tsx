@@ -81,8 +81,8 @@ function AppShell() {
   const [speaking, setSpeaking] = useState(false);
   const voicePulse = useRef(new Animated.Value(1)).current;
   const [voice, setVoice] = useState(true);
-  const [voiceLabel, setVoiceLabel] = useState('Android yerel Türkçe TTS · geçici yedek');
-  const [voiceProfile, setVoiceProfile] = useState<'ANDROID_MALE' | 'YAZGI'>('ANDROID_MALE');
+  const [voiceLabel, setVoiceLabel] = useState('Yazgı male-02 · yerel ONNX');
+  const [voiceProfile, setVoiceProfile] = useState<'ANDROID_MALE' | 'YAZGI'>('YAZGI');
   const [visual, setVisual] = useState<'FACE' | 'CORE'>('FACE');
   const [introEnabled, setIntroEnabled] = useState(true);
   const [introVisible, setIntroVisible] = useState(false);
@@ -131,6 +131,37 @@ function AppShell() {
     }, 28);
     return () => clearInterval(timer);
   }, [typingMessageId]);
+
+  useEffect(() => {
+    let active = true;
+    const ensureYazgiPack = async () => {
+      try {
+        let installed = await UltronVoice.isYazgiModelPackInstalled();
+        if (!installed) {
+          if (active) {
+            setYazgiBusy(true);
+            setYazgiStatus('Yazgı male-02 modeli ilk açılışta kuruluyor ve doğrulanıyor…');
+          }
+          await UltronVoice.installYazgiModelPack();
+          installed = await UltronVoice.isYazgiModelPackInstalled();
+        }
+        if (active) {
+          setYazgiInstalled(installed);
+          setYazgiStatus(installed
+            ? 'Yazgı male-02 kurulu, SHA-256 doğrulaması başarılı; varsayılan ses olarak seçili.'
+            : 'Yazgı male-02 paketi bulunamadı veya doğrulanamadı. Android Türkçe TTS yedeği kullanılacak.');
+        }
+      } catch (error) {
+        if (active) setYazgiStatus(error instanceof Error
+          ? error.message
+          : 'Yazgı male-02 kurulamadı; Android Türkçe TTS yedeği hazır.');
+      } finally {
+        if (active) setYazgiBusy(false);
+      }
+    };
+    void ensureYazgiPack();
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     const showSub = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
@@ -260,8 +291,10 @@ function AppShell() {
       setVoice(saved.voiceEnabled);
       setVisual(saved.visualMode);
       setIntroEnabled(saved.introEnabled);
-      setVoiceProfile(saved.voiceProfile);
-      UltronVoice.setVoiceProfile(saved.voiceProfile).catch(() => {});
+      // Yazgı male-02 is now the canonical default voice profile.
+      // Existing settings are migrated to YAZGI by settings.ts; Android TTS remains an explicit fallback option.
+      setVoiceProfile('YAZGI');
+      UltronVoice.setVoiceProfile('YAZGI').catch(() => {});
     }).catch(() => {}).finally(() => setSettingsReady(true));
     let active = true;
     getInstalledModelPath().then(async path => {
@@ -766,12 +799,12 @@ function AppShell() {
           <View style={s.modeNote}>
             <Text style={s.actionTitle}>YAZGI TTS · MALE-02</Text>
             <Text style={s.noteText2}>{yazgiStatus}</Text>
-            <Text style={s.noteText2}>Yazgı cihaz üzerinde ONNX ile ses üretir. Çıktı sessiz, bozuk veya geçersizse ULTRON otomatik olarak Android Türkçe TTS yedeğine döner.</Text>
+            <Text style={s.noteText2}>Yazgı male-02 varsayılan ses motorudur; model paketi ilk açılışta otomatik kurulur. Çıktı sessiz, bozuk veya geçersizse ULTRON aynı konuşmayı Android Türkçe TTS yedeğiyle tamamlar.</Text>
           </View>
-          {!yazgiInstalled && <Pressable style={s.primary} onPress={installYazgiPack} disabled={yazgiBusy}><Text style={s.primaryText}>{yazgiBusy ? 'YAZGI KURULUYOR…' : 'YAZGI MALE-02 MODELİNİ KUR'}</Text></Pressable>}
+          {!yazgiInstalled && <Pressable style={s.primary} onPress={installYazgiPack} disabled={yazgiBusy}><Text style={s.primaryText}>{yazgiBusy ? 'YAZGI KURULUYOR…' : 'YAZGI MALE-02 MODELİNİ YENİDEN KUR'}</Text></Pressable>}
           <View style={s.settingChoices}>
             <Pressable style={[s.settingChoice,voiceProfile==='ANDROID_MALE'&&s.settingChoiceActive]} onPress={()=>setVoiceProfile('ANDROID_MALE')}><Text style={[s.settingChoiceText,voiceProfile==='ANDROID_MALE'&&s.settingChoiceTextActive]}>ANDROID TÜRKÇE TTS</Text></Pressable>
-            <Pressable disabled={!yazgiInstalled} style={[s.settingChoice,voiceProfile==='YAZGI'&&s.settingChoiceActive,!yazgiInstalled&&{opacity:0.45}]} onPress={()=>setVoiceProfile('YAZGI')}><Text style={[s.settingChoiceText,voiceProfile==='YAZGI'&&s.settingChoiceTextActive]}>YAZGI MALE-02</Text></Pressable>
+            <Pressable disabled={!yazgiInstalled} style={[s.settingChoice,voiceProfile==='YAZGI'&&s.settingChoiceActive,!yazgiInstalled&&{opacity:0.45}]} onPress={()=>setVoiceProfile('YAZGI')}><Text style={[s.settingChoiceText,voiceProfile==='YAZGI'&&s.settingChoiceTextActive]}>YAZGI MALE-02 · VARSAYILAN</Text></Pressable>
           </View>
           <Pressable style={s.primary} onPress={()=>speak('Merhaba. Ben ULTRON. Sistemler çevrimiçi. Komutunu bekliyorum.')}><Text style={s.primaryText}>SEÇİLİ SESİ TEST ET</Text></Pressable>
           <Action title="ULTRON SESLENDİRME" sub={voice?'Açık · yazılı yanıt + ses':'Kapalı · yalnızca yazılı yanıt'} onPress={toggleVoice}/>
