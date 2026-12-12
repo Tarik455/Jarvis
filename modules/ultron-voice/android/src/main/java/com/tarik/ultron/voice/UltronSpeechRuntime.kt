@@ -11,6 +11,7 @@ import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
+import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
@@ -152,6 +153,13 @@ object UltronSpeechRuntime {
         if (written < 0) throw IllegalStateException("Android ses çıkışı PCM verisini yazamadı: $written")
         if (written == 0) throw IllegalStateException("Android ses çıkışı veri kabul etmedi.")
         offset += written
+      }
+      // Streaming writes only enqueue samples. Wait until Android has played
+      // the complete buffer; stopping immediately would cut off most speech.
+      val deadline = System.currentTimeMillis() + (audio.size * 1000L / YAZGI_SAMPLE_RATE) + 6000L
+      while (track.playbackHeadPosition.toLong() < pcm.size.toLong()) {
+        if (System.currentTimeMillis() > deadline) throw IllegalStateException("Yazgı ses oynatımı zaman aşımına uğradı.")
+        Thread.sleep(12)
       }
       track.stop()
     } finally {
