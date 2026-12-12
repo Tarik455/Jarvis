@@ -12,6 +12,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import android.content.Intent
 import android.os.Bundle
+import android.content.ComponentName
+import android.os.Build
 
 class UltronNotificationListenerService : NotificationListenerService() {
   companion object {
@@ -27,6 +29,30 @@ class UltronNotificationListenerService : NotificationListenerService() {
 
   override fun onCreate() {
     super.onCreate()
+  }
+
+  override fun onListenerConnected() {
+    super.onListenerConnected()
+    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+      .putBoolean("listener_connected", true)
+      .putLong("listener_last_connected_at", System.currentTimeMillis())
+      .apply()
+  }
+
+  override fun onListenerDisconnected() {
+    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+      .putBoolean("listener_connected", false)
+      .putLong("listener_last_disconnected_at", System.currentTimeMillis())
+      .apply()
+    super.onListenerDisconnected()
+    // Android may temporarily unbind notification listeners. Ask the system to rebind.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+      try {
+        requestRebind(ComponentName(this, UltronNotificationListenerService::class.java))
+      } catch (_: Exception) {
+        // The system retries binding when notification-listener access is restored.
+      }
+    }
   }
 
   override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -133,6 +159,9 @@ class UltronNotificationListenerService : NotificationListenerService() {
   }
 
   override fun onDestroy() {
+    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+      .putBoolean("listener_connected", false)
+      .apply()
     summaryScope.cancel()
     super.onDestroy()
   }
