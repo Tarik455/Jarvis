@@ -313,7 +313,7 @@ class UltronVoiceModule : Module() {
 
     AsyncFunction("getNotificationReadAloud") {
       val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction false
-      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE).getBoolean("read_aloud", false)
+      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE).getBoolean("read_aloud", true)
     }
 
     AsyncFunction("getInstagramDmCandidates") {
