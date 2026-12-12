@@ -107,7 +107,7 @@ function AppShell() {
   const [instagramDmCandidates, setInstagramDmCandidates] = useState<string[]>([]);
   const [selectedInstagramDms, setSelectedInstagramDms] = useState<string[]>([]);
   const [lastNotificationText, setLastNotificationText] = useState('Henüz bildirim alınmadı.');
-  const pendingVoiceCommand = useRef<string | null>(null);
+  const sendVoiceTextRef = useRef<(text: string) => Promise<void>>(async () => {});
 
   useEffect(() => {
     if (typingMessageId === null) return;
@@ -138,7 +138,7 @@ function AppShell() {
     });
     const commandSub = UltronVoice.addListener('onRecognizedText', event => {
       const text = event.text?.trim();
-      if (text) { pendingVoiceCommand.current = text; setPrompt(text); setTab('CHAT'); setVoiceStatus('Komut tanındı; sohbet yanıtı hazırlanıyor.'); }
+      if (text) { setTab('CHAT'); setVoiceStatus('Komut tanındı; yanıt hazırlanıyor.'); void sendVoiceTextRef.current(text); }
     });
     const notificationSub = UltronVoice.addListener('onNotificationPosted', event => {
       const sender = event.title?.trim();
@@ -152,7 +152,11 @@ function AppShell() {
     });
     const dictationSub = UltronVoice.addListener('onDictationResult', event => {
       const recognized = event.text?.trim();
-      if (recognized) setPrompt(current => current ? `${current.trim()} ${recognized}` : recognized);
+      if (recognized) {
+        setPrompt('');
+        setVoiceStatus('Konuşman metne çevrildi; ULTRON yanıt hazırlıyor.');
+        void sendVoiceTextRef.current(recognized);
+      }
       setDictating(false);
     });
     const dictationStatusSub = UltronVoice.addListener('onDictationStatus', event => {
@@ -272,7 +276,7 @@ function AppShell() {
     return () => loop.stop();
   },[speaking,voicePulse]);
   const toggleDictation = async () => {
-    if (dictating) { await UltronVoice.stopDictation().catch(() => {}); setDictating(false); return; }
+    if (dictating) { await UltronVoice.stopDictation().catch(() => {}); setVoiceStatus('Konuşma tamamlanıyor…'); return; }
     if (Platform.OS !== 'android') { Alert.alert('Sesle yazma', 'Bu sürümde sesle yazma Android üzerinde destekleniyor.'); return; }
     const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
     if (permission !== PermissionsAndroid.RESULTS.GRANTED) { Alert.alert('Mikrofon izni gerekli', 'Sesini metne çevirebilmem için mikrofon izni vermelisin.'); return; }
@@ -373,12 +377,7 @@ function AppShell() {
     setBusy(false);
   };
 
-  useEffect(() => {
-    if (tab !== 'CHAT' || busy || !pendingVoiceCommand.current) return;
-    const command = pendingVoiceCommand.current;
-    pendingVoiceCommand.current = null;
-    void send(command);
-  }, [tab, busy, prompt]);
+  sendVoiceTextRef.current = send;
 
   const installModel = async () => {
     if (modelBusy) return;
