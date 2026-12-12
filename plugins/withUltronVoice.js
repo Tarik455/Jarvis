@@ -1,7 +1,9 @@
-const { withAndroidManifest } = require('@expo/config-plugins');
+const fs = require('fs');
+const path = require('path');
+const { withAndroidManifest, withDangerousMod } = require('@expo/config-plugins');
 
 function withUltronVoice(config) {
-  return withAndroidManifest(config, (mod) => {
+  config = withAndroidManifest(config, (mod) => {
     const manifest = mod.modResults.manifest;
     manifest['uses-permission'] = manifest['uses-permission'] || [];
     const permissions = [
@@ -32,6 +34,7 @@ function withUltronVoice(config) {
       app.service = app.service || [];
       const serviceName = 'com.tarik.ultron.voice.UltronWakeWordService';
       const notificationServiceName = 'com.tarik.ultron.voice.UltronNotificationListenerService';
+      const accessibilityServiceName = 'com.tarik.ultron.voice.UltronCallAccessibilityService';
       if (!app.service.some((item) => item.$['android:name'] === notificationServiceName)) {
         app.service.push({
           $: {
@@ -55,9 +58,43 @@ function withUltronVoice(config) {
           },
         });
       }
+      if (!app.service.some((item) => item.$['android:name'] === accessibilityServiceName)) {
+        app.service.push({
+          $: {
+            'android:name': accessibilityServiceName,
+            'android:label': 'ULTRON gelen arama ekranı asistanı',
+            'android:permission': 'android.permission.BIND_ACCESSIBILITY_SERVICE',
+            'android:exported': 'true',
+          },
+          'intent-filter': [{
+            action: [{ $: { 'android:name': 'android.accessibilityservice.AccessibilityService' } }],
+          }],
+          'meta-data': [{
+            $: {
+              'android:name': 'android.accessibilityservice',
+              'android:resource': '@xml/ultron_call_accessibility',
+            },
+          }],
+        });
+      }
     }
     return mod;
   });
+
+  return withDangerousMod(config, ['android', async (mod) => {
+    const xmlDir = path.join(mod.modRequest.platformProjectRoot, 'app', 'src', 'main', 'res', 'xml');
+    fs.mkdirSync(xmlDir, { recursive: true });
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:notificationTimeout="100"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/app_name"
+    android:packageNames="com.samsung.android.dialer,com.samsung.android.incallui,com.google.android.dialer,com.android.dialer" />`;
+    fs.writeFileSync(path.join(xmlDir, 'ultron_call_accessibility.xml'), xml, 'utf8');
+    return mod;
+  }]);
 }
 
 module.exports = withUltronVoice;
