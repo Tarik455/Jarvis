@@ -19,6 +19,19 @@ import java.util.Locale
 class UltronNotificationListenerService : NotificationListenerService() {
   companion object {
     const val ACTION_NOTIFICATION = "com.tarik.ultron.NOTIFICATION"
+    const val ACTION_INCOMING_CALL = "com.tarik.ultron.INCOMING_CALL"
+    @Volatile private var latestCallNotification: StatusBarNotification? = null
+
+    fun performCallAction(action: String): Boolean {
+      val notification = latestCallNotification ?: return false
+      val actions = notification.notification.actions ?: return false
+      val keywords = if (action == "accept") listOf("answer", "accept", "cevap", "yanıt", "yanit", "aç", "ac") else listOf("decline", "reject", "reddet", "kapat")
+      val match = actions.firstOrNull { candidate ->
+        val label = candidate.title?.toString()?.lowercase(Locale("tr", "TR")).orEmpty()
+        keywords.any { label.contains(it) }
+      } ?: return false
+      return try { match.actionIntent.send(); true } catch (_: Exception) { false }
+    }
     private const val PREFS = "ultron_notification_prefs"
     private val sensitive = Regex("(?i)(one[- ]?time|verification|verify|code|passcode|password|şifre|doğrulama kodu|tek kullanımlık|otp|banka|bankacılık|güvenlik kodu)")
   }
@@ -57,6 +70,24 @@ class UltronNotificationListenerService : NotificationListenerService() {
     val text = (extras.getCharSequence("android.bigText")
       ?: extras.getCharSequence("android.text"))?.toString()?.trim().orEmpty()
     if (title.isBlank() && text.isBlank()) return
+
+    val isCallNotification = sbn.notification.category == android.app.Notification.CATEGORY_CALL
+    val notificationActions = sbn.notification.actions ?: emptyArray()
+    val hasAnswerAction = notificationActions.any { action ->
+      val label = action.title?.toString()?.lowercase(Locale("tr", "TR")).orEmpty()
+      listOf("answer", "accept", "cevap", "yanıt", "yanit", "aç", "ac").any { label.contains(it) }
+    }
+    val hasRejectAction = notificationActions.any { action ->
+      val label = action.title?.toString()?.lowercase(Locale("tr", "TR")).orEmpty()
+      listOf("decline", "reject", "reddet", "kapat").any { label.contains(it) }
+    }
+    val looksIncoming = Regex("(?i)(incoming|gelen arama|arama geliyor|gelen çağrı)").containsMatchIn("$title $text")
+    if (isCallNotification && (hasAnswerAction || looksIncoming)) {
+      latestCallNotification = sbn
+      sendBroadcast(Intent(ACTION_INCOMING_CALL).setPackage(packageName)
+        .putExtra("title", title).putExtra("text", text)
+        .putExtra("hasAnswerAction", hasAnswerAction).putExtra("hasRejectAction", hasRejectAction))
+    }
 
     val appLabel = appLabel(sbn.packageName)
     sendBroadcast(Intent(ACTION_NOTIFICATION).setPackage(packageName)
@@ -119,8 +150,9 @@ class UltronNotificationListenerService : NotificationListenerService() {
     val isSelectedWhatsAppChat = isWhatsApp && isMessage &&
       matchesSelectedChat(listOf(whatsappChatName), selectedChats)
     val isSelectedInstagramDm = isInstagramDm && matchesSelectedChat(chatNames, selectedInstagramChats)
-    val isCall = sbn.notification.category == android.app.Notification.CATEGORY_CALL
-    val allowedToSummarize = isSelectedInstagramDm || isSelectedWhatsAppChat || isCall
+    val isCall = isCallNotification
+    // Incoming calls use the dedicated voice prompt instead of a generic notification summary.
+    val allowedToSummarize = isSelectedInstagramDm || isSelectedWhatsAppChat
     val maySpeakNow = !isDeviceLocked() || isUltronActive()
     val summaryEnabled = prefs.getBoolean("read_aloud", true)
 
@@ -229,7 +261,13 @@ class UltronNotificationListenerService : NotificationListenerService() {
     } catch (_: Exception) { pkg.substringAfterLast('.') }
   }
 
+  override fun onNotificationRemoved(sbn: StatusBarNotification) {
+    if (latestCallNotification?.key == sbn.key) latestCallNotification = null
+    super.onNotificationRemoved(sbn)
+  }
+
   override fun onDestroy() {
+    latestCallNotification = null
     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
       .putBoolean("listener_connected", false)
       .apply()
