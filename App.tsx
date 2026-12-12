@@ -81,6 +81,7 @@ function AppShell() {
   const voicePulse = useRef(new Animated.Value(1)).current;
   const [voice, setVoice] = useState(true);
   const [voiceLabel, setVoiceLabel] = useState('Android yerel Türkçe TTS · geçici yedek');
+  const [voiceProfile, setVoiceProfile] = useState<'FREYA' | 'YAZGI'>('FREYA');
   const [visual, setVisual] = useState<'FACE' | 'CORE'>('FACE');
   const [introEnabled, setIntroEnabled] = useState(true);
   const [introVisible, setIntroVisible] = useState(false);
@@ -201,6 +202,8 @@ function AppShell() {
       setVoice(saved.voiceEnabled);
       setVisual(saved.visualMode);
       setIntroEnabled(saved.introEnabled);
+      setVoiceProfile(saved.voiceProfile ?? 'FREYA');
+      UltronVoice.setVoiceProfile(saved.voiceProfile ?? 'FREYA').catch(() => {});
     }).catch(() => {}).finally(() => setSettingsReady(true));
     let active = true;
     getInstalledModelPath().then(async path => {
@@ -223,8 +226,8 @@ function AppShell() {
   }, []);
 
   useEffect(() => {
-    if (settingsReady) writeSettings({ voiceEnabled: voice, visualMode: visual, introEnabled }).catch(() => {});
-  }, [voice, visual, introEnabled, settingsReady]);
+    if (settingsReady) writeSettings({ voiceEnabled: voice, visualMode: visual, introEnabled, voiceProfile }).catch(() => {});
+  }, [voice, visual, introEnabled, voiceProfile, settingsReady]);
 
   useEffect(() => {
     setVoiceLabel('Android yerel Türkçe TTS · geçici yedek');
@@ -637,7 +640,26 @@ function AppShell() {
           <Text style={s.groupTitle}>ANA EKRAN GÖRÜNÜMÜ</Text>
           <View style={s.settingChoices}>{([['FACE','Robotik yüz'],['CORE','Enerji çekirdeği']] as const).map(([mode,label])=><Pressable key={mode} onPress={()=>setVisual(mode)} style={[s.settingChoice,visual===mode&&s.settingChoiceActive]}><Text style={[s.settingChoiceText,visual===mode&&s.settingChoiceTextActive]}>{label}</Text></Pressable>)}</View>
           <Action title="AÇILIŞ ANİMASYONU" sub={introEnabled?'Yaklaşık 2 saniyelik mekanik açılış açık':'Açılış animasyonu kapalı'} onPress={()=>setIntroEnabled(v=>!v)}/>
-          <View style={s.modeNote}><Text style={s.actionTitle}>ULTRON SES PROFİLİ</Text><Text style={s.noteText2}>{voiceLabel}</Text><Text style={s.noteText}>Şu anda sohbet, bildirim ve uyandırma yanıtlarında Android'in yerel Türkçe TTS motoru geçici yedek olarak kullanılıyor. FreyaTTS ve Yazgı male-02 için Android'de çalıştırılabilir model paketleri hazırlanıyor; hazır olmadan bu sesleri etkinmiş gibi göstermiyoruz.</Text></View>
+          <Text style={s.groupTitle}>ULTRON SES PROFİLİ</Text>
+          <View style={s.settingChoices}>
+            {([['FREYA','FreyaTTS · Leyla','Kadın'],['YAZGI','Yazgı · male-02','Erkek']] as const).map(([profile,label,kind]) => (
+              <Pressable key={profile} onPress={() => {
+                setVoiceProfile(profile);
+                UltronVoice.setVoiceProfile(profile).catch(() => {
+                  setVoiceProfile(voiceProfile);
+                  Alert.alert('Ses profili kaydedilemedi','Seçim Android arka plan ses ayarına kaydedilemedi.');
+                });
+              }} style={[s.settingChoice,voiceProfile===profile&&s.settingChoiceActive]}>
+                <Text style={[s.settingChoiceText,voiceProfile===profile&&s.settingChoiceTextActive]}>{label}</Text>
+                <Text style={s.noteText2}>{kind}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={s.modeNote}>
+            <Text style={s.actionTitle}>{voiceProfile==='FREYA'?'FREYA · LEYLA SEÇİLİ':'YAZGI · MALE-02 SEÇİLİ'}</Text>
+            <Text style={s.noteText2}>Tercih kaydedildi; uygulama yeniden açıldığında korunur.</Text>
+            <Text style={s.noteText}>Önemli: Bu seçim şu anda model tercihini kaydeder. FreyaTTS ve Yazgı'nın tam Android model paketleri henüz uygulamada bulunmadığından gerçek model sesi henüz çalmaz. Sohbet, bildirim ve uyandırma yanıtları şimdilik Android'in yerel Türkçe TTS yedeğini kullanır.</Text>
+          </View>
           <Action title="ULTRON SESLENDİRME" sub={voice?'Açık · yazılı yanıt + ses':'Kapalı · yalnızca yazılı yanıt'} onPress={toggleVoice}/>
           <Pressable style={s.primary} onPress={()=>speak('Sistemler çevrimiçi. Komutunu bekliyorum.')}><Text style={s.primaryText}>ULTRON SESİNİ DİNLE</Text></Pressable>
           <Text style={s.groupTitle}>YEREL YAPAY ZEKÂ · CİHAZ ÜZERİNDE</Text>
