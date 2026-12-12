@@ -23,8 +23,8 @@ jobs:
           test -n "$RUN_ID" && test "$RUN_ID" != "null"
           mkdir -p /tmp/yazgi-artifact
           gh run download "$RUN_ID" --name tts-preflight-report --dir /tmp/yazgi-artifact
-          PACK="/tmp/yazgi-artifact/tts-onnx/yazgi-android-model-pack.zip"
-          test -s "$PACK"
+          PACK=$(find /tmp/yazgi-artifact -type f -name yazgi-android-model-pack.zip -print -quit)
+          test -n "$PACK" && test -s "$PACK"
           unzip -t "$PACK"
           mkdir -p modules/ultron-voice/android/src/main/assets
           cp "$PACK" modules/ultron-voice/android/src/main/assets/yazgi-android-model-pack.zip
