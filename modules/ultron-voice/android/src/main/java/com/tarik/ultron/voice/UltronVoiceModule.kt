@@ -304,6 +304,21 @@ class UltronVoiceModule : Module() {
       true
     }
 
+    AsyncFunction("setVoiceProfile") { profile: String ->
+      require(profile == "FREYA" || profile == "YAZGI") { "Geçersiz ULTRON ses profili." }
+      val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
+      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        .edit().putString("ultron_voice_profile", profile).apply()
+      true
+    }
+
+    AsyncFunction("getVoiceProfile") {
+      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction "FREYA"
+      val stored = context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        .getString("ultron_voice_profile", "FREYA")
+      if (stored == "YAZGI") "YAZGI" else "FREYA"
+    }
+
     AsyncFunction("setNotificationVoiceIdentifier") { identifier: String ->
       val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
       context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
