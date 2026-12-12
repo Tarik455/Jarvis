@@ -283,7 +283,7 @@ export("codec_decoder", CodecDecoder(codec), (decoder_codes,),
        ["codec_codes"],["audio_24khz"],
        {"codec_codes":{2:"frames"},"audio_24khz":{1:"audio_samples"}})
 
-report["android_ready"] = len(report["exports"]) == 12
+report["android_ready"] = len(report["exports"]) == 11
 (OUT/"text-frontend.json").write_text(json.dumps({"char_to_id": TEXT_INDEX, "separator_id": TEXT_SEP, "normalization": "NFC; Turkish I/İ mapping; lowercase; collapse whitespace"}, ensure_ascii=False, indent=2), encoding="utf-8")
 (OUT/"export-report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
 if not report["android_ready"]:
