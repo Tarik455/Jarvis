@@ -1,16 +1,20 @@
 package com.tarik.ultron.voice
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.max
 
 /**
- * Tek ortak Android Türkçe TTS motoru.
- * Sohbet, bildirimler ve uyandırma yanıtları aynı motoru ve ses profilini kullanır.
+ * Tek ortak Android Türkçe konuşma motoru.
+ * Yazgı modeli kuruluysa yerel ONNX male-02 kullanılır; hata/kurulum yoksa Android TTS yedeğine geçer.
  */
 object UltronSpeechRuntime {
   @Volatile var isSpeaking: Boolean = false
@@ -27,7 +31,10 @@ object UltronSpeechRuntime {
   @Volatile private var engine: TextToSpeech? = null
   @Volatile private var initialized = false
   @Volatile private var initializationFailed = false
+  @Volatile private var appContext: Context? = null
+  @Volatile private var yazgiFailedForSession = false
   private var activeJob: SpeechJob? = null
+  @Volatile private var activeTrack: AudioTrack? = null
 
   fun speak(
     context: Context,
@@ -41,8 +48,8 @@ object UltronSpeechRuntime {
       return
     }
     mainHandler.post {
+      appContext = context.applicationContext
       queue.addLast(SpeechJob(cleaned, onComplete, onError))
-      ensureEngine(context.applicationContext)
       startNext()
     }
   }
@@ -95,11 +102,51 @@ object UltronSpeechRuntime {
   }
 
   private fun startNext() {
-    if (!initialized || activeJob != null) {
-      isSpeaking = activeJob != null || queue.isNotEmpty()
+    if (activeJob != null) {
+      isSpeaking = true
       return
     }
     if (queue.isEmpty()) {
+      isSpeaking = false
+      return
+    }
+    val context = appContext
+    if (context != null && !yazgiFailedForSession && YazgiModelPack.isInstalled(context)) {
+      val job = queue.removeFirst()
+      activeJob = job
+      isSpeaking = true
+      Thread {
+        try {
+          val pcm = YazgiOnnxRuntime.get(context).synthesize(job.text)
+          playPcm(pcm)
+          mainHandler.post {
+            activeTrack = null
+            activeJob?.onComplete()
+            activeJob = null
+            startNext()
+          }
+        } catch (error: Throwable) {
+          mainHandler.post {
+            activeTrack?.let { try { it.stop(); it.release() } catch (_: Exception) {} }
+            activeTrack = null
+            activeJob = null
+            yazgiFailedForSession = true
+            queue.addFirst(job)
+            ensureEngine(context)
+            startNext()
+          }
+        }
+      }.start()
+      return
+    }
+    if (!initialized) {
+      if (context != null) ensureEngine(context)
+      isSpeaking = queue.isNotEmpty()
+      return
+    }
+    if (initializationFailed) {
+      val error = IllegalStateException("Türkçe ses motoru kullanılamıyor.")
+      while (queue.isNotEmpty()) queue.removeFirst().onError(error)
       isSpeaking = false
       return
     }
@@ -112,6 +159,41 @@ object UltronSpeechRuntime {
     }
   }
 
+  private fun playPcm(samples: FloatArray) {
+    require(samples.isNotEmpty()) { "Yazgı boş ses verisi üretti." }
+    val minimum = AudioTrack.getMinBufferSize(
+      24000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT
+    )
+    if (minimum <= 0) throw IllegalStateException("24 kHz PCM ses çıkışı bu cihazda desteklenmiyor.")
+    val track = AudioTrack.Builder()
+      .setAudioAttributes(AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build())
+      .setAudioFormat(AudioFormat.Builder()
+        .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+        .setSampleRate(24000)
+        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+        .build())
+      .setTransferMode(AudioTrack.MODE_STREAM)
+      .setBufferSizeInBytes(max(minimum, 24000 * 2))
+      .build()
+    activeTrack = track
+    try {
+      track.play()
+      var offset = 0
+      while (offset < samples.size) {
+        val written = track.write(samples, offset, samples.size - offset, AudioTrack.WRITE_BLOCKING)
+        if (written < 0) throw IllegalStateException("Yazgı ses çıkışı başarısız: $written")
+        if (written == 0) continue
+        offset += written
+      }
+      track.stop()
+    } finally {
+      track.release()
+    }
+  }
+
   private fun failActive(error: Throwable) {
     activeJob?.onError(error)
     activeJob = null
@@ -121,6 +203,9 @@ object UltronSpeechRuntime {
   fun stop() {
     mainHandler.post {
       queue.clear()
+      YazgiOnnxRuntime.stopCurrent()
+      activeTrack?.let { try { it.pause(); it.flush(); it.stop(); it.release() } catch (_: Exception) {} }
+      activeTrack = null
       engine?.stop()
       activeJob = null
       isSpeaking = false
@@ -131,11 +216,15 @@ object UltronSpeechRuntime {
     mainHandler.post {
       queue.clear()
       activeJob = null
+      activeTrack?.let { try { it.stop(); it.release() } catch (_: Exception) {} }
+      activeTrack = null
       engine?.stop()
       engine?.shutdown()
       engine = null
+      YazgiOnnxRuntime.shutdown()
       initialized = false
       initializationFailed = false
+      yazgiFailedForSession = false
       isSpeaking = false
     }
   }
