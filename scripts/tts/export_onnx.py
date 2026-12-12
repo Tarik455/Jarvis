@@ -223,7 +223,7 @@ export("talker_prefill_kv", talker, (x0,pos0,mask0,empty_k,empty_v),
         "past_key":{3:"past_tokens"},"past_value":{3:"past_tokens"},
         "hidden_out":{1:"tokens"},"present_key":{3:"total_tokens"},"present_value":{3:"total_tokens"}})
 with torch.no_grad():
-    _, pk, pv = talker(x0,pos0,mask0,empty_k,empty_v)
+    _, _, pk, pv = talker(x0,pos0,mask0,empty_k,empty_v)
 x1 = torch.randn(batch,1,dim)
 pos1 = torch.tensor([[prefix_len]],dtype=torch.long)
 mask1 = torch.ones(batch,1,1,prefix_len+1,dtype=torch.bool)
