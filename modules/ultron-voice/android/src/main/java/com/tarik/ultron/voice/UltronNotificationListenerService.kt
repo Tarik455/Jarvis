@@ -3,11 +3,13 @@ package com.tarik.ultron.voice
 import android.app.KeyguardManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.tarik.ultron.gemma.UltronGemmaRuntime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.content.Intent
 import android.os.Bundle
 import android.content.ComponentName
@@ -22,7 +24,7 @@ class UltronNotificationListenerService : NotificationListenerService() {
   }
 
   private var lastSpokenKey = ""
-  private val speechScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+  private val summaryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   override fun onListenerConnected() {
     super.onListenerConnected()
@@ -86,23 +88,32 @@ class UltronNotificationListenerService : NotificationListenerService() {
     val isSelectedWhatsAppChat = isWhatsApp && isMessage && matchesSelectedChat(chatNames, selectedChats)
     val isSelectedInstagramDm = isInstagramDm && matchesSelectedChat(chatNames, selectedInstagramChats)
     val isCall = sbn.notification.category == android.app.Notification.CATEGORY_CALL
-    val allowedToRead = isSelectedInstagramDm || isSelectedWhatsAppChat || isCall
+    val allowedToSummarize = isSelectedInstagramDm || isSelectedWhatsAppChat || isCall
     val maySpeakNow = !isDeviceLocked() || isUltronActive()
-    val readEnabled = prefs.getBoolean("read_aloud", false)
+    val summaryEnabled = prefs.getBoolean("read_aloud", false)
 
-    if (allowedToRead && readEnabled && maySpeakNow && !sensitive.containsMatchIn("$title $text")) {
+    if (allowedToSummarize && summaryEnabled && maySpeakNow && !sensitive.containsMatchIn("$title $text")) {
       val key = sbn.key + ":" + sbn.postTime
       if (key != lastSpokenKey) {
         lastSpokenKey = key
-        // Read the selected notification content directly. Do not depend on the
-        // chat LLM being loaded just to announce/read a notification.
-        val spokenText = buildString {
-          append(appLabel)
-          if (title.isNotBlank()) append(". $title")
-          if (text.isNotBlank()) append(". $text")
-          if (isCall && text.isBlank()) append(". Gelen arama.")
+        summaryScope.launch {
+          val summary = try {
+            UltronGemmaRuntime.summarizeNotification(
+              applicationContext,
+              appLabel,
+              title.ifBlank { rawTitle },
+              text,
+              isCall
+            )
+          } catch (_: Exception) {
+            "Yeni bir $appLabel bildirimi aldın. ULTRON şu anda özetini oluşturamıyor."
+          }
+          withContext(Dispatchers.Main) {
+            if (!isDeviceLocked() || isUltronActive()) {
+              UltronSpeechRuntime.speak(applicationContext, summary)
+            }
+          }
         }
-        UltronSpeechRuntime.speak(applicationContext, spokenText)
       }
     }
   }
@@ -161,7 +172,7 @@ class UltronNotificationListenerService : NotificationListenerService() {
     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
       .putBoolean("listener_connected", false)
       .apply()
-    speechScope.cancel()
+    summaryScope.cancel()
     super.onDestroy()
   }
 }
