@@ -138,7 +138,7 @@ function AppShell() {
     });
     const commandSub = UltronVoice.addListener('onRecognizedText', event => {
       const text = event.text?.trim();
-      if (text) { setTab('CHAT'); setVoiceStatus('Komut tanındı; yanıt hazırlanıyor.'); void sendVoiceTextRef.current(text); }
+      if (text) { setTab('CHAT'); setVoiceStatus('Komut tanındı; yanıt hazırlanıyor.'); void UltronVoice.consumeWakeCommand().then(saved => sendVoiceTextRef.current(saved || text)); }
     });
     const notificationSub = UltronVoice.addListener('onNotificationPosted', event => {
       const sender = event.title?.trim();
@@ -180,6 +180,13 @@ function AppShell() {
       UltronVoice.getSelectedInstagramDms().then(setSelectedInstagramDms).catch(() => {});
       UltronVoice.consumeWakeChatRequest().then(openChat => {
         if (openChat) setTab('CHAT');
+      }).catch(() => {});
+      UltronVoice.consumeWakeCommand().then(command => {
+        if (command.trim()) {
+          setTab('CHAT');
+          setVoiceStatus('Arka planda alınan komut gönderiliyor.');
+          void sendVoiceTextRef.current(command.trim());
+        }
       }).catch(() => {});
     };
     refreshNotificationAccess();
