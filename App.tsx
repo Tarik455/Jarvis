@@ -16,6 +16,7 @@ import { searchWeb, type WebSource } from './src/services/webSearch';
 import { ULTRON_PERSONALITY } from './src/config/personality';
 import { UltronVoice } from './modules/ultron-voice';
 import { handleCommunicationCommand } from './src/services/communication';
+import { handlePhoneCallCommand } from './src/services/phoneCalls';
 import { handleAppLaunchCommand } from './src/services/appActions';
 
 type Message = { id: number; role: 'user' | 'assistant'; text: string };
@@ -114,6 +115,7 @@ function AppShell() {
   const [selectedInstagramDms, setSelectedInstagramDms] = useState<string[]>([]);
   const [lastNotificationText, setLastNotificationText] = useState('Henüz bildirim alınmadı.');
   const sendVoiceTextRef = useRef<(text: string) => Promise<void>>(async () => {});
+  const pendingCallDecisionRef = useRef(false);
 
   useEffect(() => {
     if (typingMessageId === null) return;
@@ -160,9 +162,40 @@ function AppShell() {
         UltronVoice.getInstagramDmCandidates().then(setInstagramDmCandidates).catch(() => {});
       }
     });
+    const incomingCallSub = UltronVoice.addListener('onIncomingCall', event => {
+      if (pendingCallDecisionRef.current) return;
+      pendingCallDecisionRef.current = true;
+      const caller = event.title?.trim() || 'Bilinmeyen bir numara';
+      setVoiceStatus(caller + ' için arama yanıtı bekleniyor.');
+      void UltronVoice.speak(caller + ' seni arıyor. Açayım mı?').then(async () => {
+        const microphoneGranted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+        if (!microphoneGranted) {
+          pendingCallDecisionRef.current = false;
+          await UltronVoice.speak('Arama yanıtını sesle alamıyorum; mikrofon izni gerekli. Telefon ekranından yanıtlayabilirsin.').catch(() => {});
+          return;
+        }
+        try { await UltronVoice.startDictation(); setDictating(true); }
+        catch { pendingCallDecisionRef.current = false; setVoiceStatus('Arama yanıtı dinlenemedi. Telefon ekranından işlem yapabilirsin.'); }
+      }).catch(() => { pendingCallDecisionRef.current = false; });
+    });
     const dictationSub = UltronVoice.addListener('onDictationResult', event => {
       const recognized = event.text?.trim();
-      if (recognized) {
+      if (recognized && pendingCallDecisionRef.current) {
+        pendingCallDecisionRef.current = false;
+        const answer = recognized.toLocaleLowerCase('tr-TR').replace(/[.!?…]+$/g, '');
+        const action = /\\b(evet|aç|ac|cevapla|yanıtla|yanitla|kabul et)\\b/.test(answer)
+          ? 'accept'
+          : /\\b(hayır|hayir|reddet|kapat|istemiyorum)\\b/.test(answer) ? 'reject' : null;
+        if (action) {
+          void UltronVoice.performCallNotificationAction(action).then(handled =>
+            UltronVoice.speak(handled
+              ? (action === 'accept' ? 'Arama yanıtlama komutunu telefona ilettim.' : 'Aramayı reddetme komutunu telefona ilettim.')
+              : 'Telefon bildirimi bu işlem için bir düğme sunmuyor. Aramayı telefon ekranından yanıtlaman veya reddetmen gerekiyor.')
+          ).catch(() => {});
+        } else {
+          void UltronVoice.speak('Yanıtını anlayamadım. Aramayı telefon ekranından yönetebilirsin.').catch(() => {});
+        }
+      } else if (recognized) {
         setPrompt('');
         setVoiceStatus('Konuşman metne çevrildi; ULTRON yanıt hazırlıyor.');
         void sendVoiceTextRef.current(recognized);
@@ -183,7 +216,7 @@ function AppShell() {
       setVoiceStatus(event.status);
       if (event.status.toLocaleLowerCase('tr-TR').includes('durdu')) setWakeListening(false);
     });
-    return () => { wakeSub.remove(); commandSub.remove(); statusSub.remove(); notificationSub.remove(); dictationSub.remove(); dictationStatusSub.remove(); };
+    return () => { wakeSub.remove(); commandSub.remove(); statusSub.remove(); notificationSub.remove(); incomingCallSub.remove(); dictationSub.remove(); dictationStatusSub.remove(); };
   }, []);
 
   useEffect(() => {
@@ -319,7 +352,8 @@ function AppShell() {
       setTypingMessageId(null);
     }
     setPrompt(''); setBusy(true); setSources([]);
-    const communicationHandled = await handleCommunicationCommand(text);
+    const phoneCallHandled = await handlePhoneCallCommand(text);
+    const communicationHandled = phoneCallHandled || await handleCommunicationCommand(text);
     if (!communicationHandled) {
       const appHandled = await handleAppLaunchCommand(text);
       if (appHandled) {
@@ -335,7 +369,9 @@ function AppShell() {
       }
     }
     if (communicationHandled) {
-      const confirmation = 'İşlem hazır. Uygulamayı açmadan ve mesajı göndermeden önce onayını istedim; son gönderim senin kontrolünde.';
+      const confirmation = phoneCallHandled
+        ? 'Rehber eşleşmesini buldum. Arama başlamadan önce onay penceresini açtım.'
+        : 'İşlem hazır. Uygulamayı açmadan ve mesajı göndermeden önce onayını istedim; son gönderim senin kontrolünde.';
       const userMessage: Message = { id: Date.now(), role: 'user', text };
       const assistantMessage: Message = { id: Date.now() + 1, role: 'assistant', text: confirmation };
       setMessages(old => [...old, userMessage, assistantMessage]);
