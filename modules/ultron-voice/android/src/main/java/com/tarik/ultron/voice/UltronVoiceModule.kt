@@ -396,5 +396,13 @@ class UltronVoiceModule : Module() {
       if (shouldOpenChat) activity.intent.removeExtra("ultron_open_chat")
       shouldOpenChat
     }
+
+    AsyncFunction("consumeWakeCommand") {
+      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction ""
+      val prefs = context.getSharedPreferences("ultron_runtime_state", Context.MODE_PRIVATE)
+      val command = prefs.getString("pending_wake_command", "").orEmpty()
+      prefs.edit().remove("pending_wake_command").apply()
+      command
+    }
   }
 }
