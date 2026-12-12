@@ -340,7 +340,7 @@ report["talker_kv_reference_max_abs_error"] = {"prefill":talker_prefill_error,"s
 with torch.no_grad():
     reference_pred_cache = [{} for _ in model.predictor.blocks]
     reference_pred = model.predictor(px,ppos,mask=pmask,caches=reference_pred_cache)
-    wrapper_pred, _, wrapper_pk, wrapper_pv = pred(px,ppos,pmask,pk0,pv0)
+    wrapper_pred, wrapper_pk, wrapper_pv = pred(px,ppos,pmask,pk0,pv0)
     pred_prefill_error = float((torch.stack([h(reference_pred) for h in model.heads],dim=1)-wrapper_pred).abs().max())
     reference_pred_step = model.predictor(px1,ppos1,mask=pmask1,caches=reference_pred_cache)
     wrapper_pred_step, _, _ = pred(px1,ppos1,pmask1,wrapper_pk,wrapper_pv)
