@@ -187,8 +187,11 @@ def export(name, module, args, input_names, output_names, dynamic_axes):
                              "inputs":input_names,"outputs":output_names}
     print(f"PASS {name}: {path.stat().st_size} bytes; max abs error {maxerr:.6g}")
 
-# Reference voice conditioning uses the exact built-in male-02 codes.
-voice_codes, _ = tts.voices["male-02"]
+# Bundle the exact built-in male-02 reference codes required by PrefixEncoder.
+voice_codes, voice_speaker = tts.voices["male-02"]
+np.savez(OUT / "male-02-reference.npz",
+         codes=voice_codes.detach().cpu().numpy().astype(np.int64),
+         speaker=voice_speaker.detach().cpu().numpy().astype(np.float32))
 ref = voice_codes[None].long()
 valid = torch.ones(ref.shape[:2], dtype=torch.bool)
 export("voice_conditioner", VoiceConditioner(model.voice),
