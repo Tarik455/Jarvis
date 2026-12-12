@@ -2,6 +2,12 @@ name: TTS model preflight (Freya + Yazgı)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - gemma4-litertlm-integration
+    paths:
+      - '.github/workflows/tts-model-preflight.yml'
+      - 'scripts/tts/model_preflight.py'
 
 permissions:
   contents: read
