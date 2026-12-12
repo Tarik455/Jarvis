@@ -146,7 +146,10 @@ function AppShell() {
     }).catch(() => {});
     const wakeSub = UltronVoice.addListener('onWakeWord', () => {
       setTab('CHAT');
-      setVoiceStatus('ULTRON uyandı; komutunu söyleyebilirsin.');
+      setVoiceStatus('Arama modu açık. ULTRON seni dinliyor.');
+      const acknowledgement: Message = { id: Date.now(), role: 'assistant', text: 'Efendim?' };
+      setMessages(old => [...old, acknowledgement]);
+      void saveMessage('assistant', acknowledgement.text);
     });
     const commandSub = UltronVoice.addListener('onRecognizedText', event => {
       const text = event.text?.trim();
@@ -351,6 +354,20 @@ function AppShell() {
   const send = async (voiceText?: string): Promise<void> => {
     const text = (voiceText ?? prompt).trim();
     if (!text || busy) return;
+    const endVoiceSession = /^(?:ultron[,.! ]*)?(?:arama modunu kapat|aramayı bitir|aramayi bitir|sohbeti bitir|dinlemeyi durdur|dinlemeyi kapat)$/i.test(text.toLocaleLowerCase('tr-TR').trim());
+    if (wakeListening && endVoiceSession) {
+      setPrompt('');
+      const userMessage: Message = { id: Date.now(), role: 'user', text };
+      const assistantMessage: Message = { id: Date.now() + 1, role: 'assistant', text: 'Arama modunu kapatıyorum.' };
+      setMessages(old => [...old, userMessage, assistantMessage]);
+      await saveMessage('user', text);
+      await saveMessage('assistant', assistantMessage.text);
+      await UltronVoice.stopWakeWord().catch(() => false);
+      setWakeListening(false);
+      setVoiceStatus('Arama modu kapatıldı.');
+      void UltronVoice.speak(assistantMessage.text).catch(() => {});
+      return;
+    }
     if (typingMessageId !== null) {
       setTypedText(typingTargetRef.current);
       setTypingMessageId(null);
