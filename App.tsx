@@ -448,7 +448,9 @@ function AppShell() {
     }
     const user: Message = { id: Date.now(), role: 'user', text };
     setMessages(old => [...old, user]);
-    await saveMessage('user', text);
+    // Persist without blocking model inference; SQLite writes remain queued,
+    // while the response can start immediately.
+    void saveMessage('user', text);
     const botId = Date.now() + 1;
     // The chat view renders a live thinking indicator while the response is being prepared.
     let answer = '';
