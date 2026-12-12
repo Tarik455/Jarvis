@@ -661,6 +661,13 @@ function AppShell() {
           <Pressable style={s.primary} onPress={() => UltronVoice.openNotificationAccessSettings().catch(() => Alert.alert('Ayarlar açılamadı', 'Android bildirim erişimi ayarları açılamadı.'))}>
             <Text style={s.primaryText}>{notificationAccess ? 'BİLDİRİM ERİŞİMİNİ YÖNET' : 'BİLDİRİM ERİŞİMİNE İZİN VER'}</Text>
           </Pressable>
+          <View style={s.modeNote}>
+            <Text style={s.actionTitle}>GELEN ARAMA EKRANI ERİŞİMİ</Text>
+            <Text style={s.noteText2}>Yalnızca desteklenen telefon arama ekranındaki arayan bilgisini ve yanıtla/reddet düğmelerini algılamak için kullanılır. Ekran görüntüsü kaydetmez ve diğer uygulamaların içeriğini taramaz.</Text>
+          </View>
+          <Pressable style={s.primary} onPress={() => UltronVoice.openCallAccessibilitySettings().catch(() => Alert.alert('Ayarlar açılamadı', 'Android erişilebilirlik ayarları açılamadı.'))}>
+            <Text style={s.primaryText}>GELEN ARAMA EKRANI İZNİNİ AYARLA</Text>
+          </Pressable>
           <Text style={s.groupTitle}>ARKA PLANDA ÇALIŞMA · SAMSUNG</Text>
           <View style={s.modeNote}>
             <Text style={s.actionTitle}>PİL KISITLAMASI</Text>
