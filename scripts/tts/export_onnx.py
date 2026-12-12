@@ -11,6 +11,8 @@ import torch
 import onnx
 import onnxruntime as ort
 from yazgi_tts import YazgiTTS
+import torch.nn.functional as F
+import yazgi_tts.codec as codec_ops
 
 OUT = Path("tts-onnx")
 OUT.mkdir(exist_ok=True)
@@ -37,10 +39,51 @@ class CodePredictor(torch.nn.Module):
         return torch.stack([head(hp[:,j+1]) for j,head in enumerate(self.model.heads)],dim=1)
 
 class CodecDecoder(torch.nn.Module):
+    """ONNX-friendly codec decoder.
+
+    PyTorch's complex polar/irfft operators are not exported by the legacy
+    ONNX exporter. Keep the trained neural decoder unchanged and express its
+    final inverse real FFT as real-valued matrix multiplications.
+    """
     def __init__(self, codec):
-        super().__init__(); self.codec=codec
+        super().__init__()
+        self.quantizer = codec.quantizer
+        self.decoder = codec.decoder
+        n_fft = int(codec_ops.N_FFT)
+        hop = int(codec_ops.HOP)
+        self.n_fft = n_fft
+        self.hop = hop
+        n = torch.arange(n_fft, dtype=torch.float32)[:, None]
+        k = torch.arange(n_fft // 2 + 1, dtype=torch.float32)[None, :]
+        angle = (2.0 * torch.pi / n_fft) * (n * k)
+        self.register_buffer("cos_basis", torch.cos(angle))
+        self.register_buffer("sin_basis", torch.sin(angle))
+        weights = torch.full((n_fft // 2 + 1,), 2.0)
+        weights[0] = 1.0
+        weights[-1] = 1.0
+        self.register_buffer("irfft_weights", weights)
+        self.register_buffer("window", torch.hann_window(n_fft))
+
     def forward(self, codes):
-        return self.codec.decode(codes)
+        z = self.quantizer.decode(codes)
+        x = self.decoder.convnext(self.decoder.up(self.decoder.transformer(self.decoder.inp(z))))
+        mag, phase = self.decoder.head(self.decoder.norm(x.transpose(1, 2))).float().transpose(1, 2).chunk(2, dim=1)
+        amplitude = mag.clamp(max=12).exp()
+        real = amplitude * torch.cos(phase)
+        imag = amplitude * torch.sin(phase)
+        weights = self.irfft_weights[None, :, None]
+        real = real * weights
+        imag = imag * weights
+        # irfft(x) = sum_k(w_k * (Re(x_k) cos - Im(x_k) sin)) / N
+        frames_t = (torch.matmul(self.cos_basis, real) - torch.matmul(self.sin_basis, imag)) / self.n_fft
+        frames_t = frames_t * self.window[None, :, None]
+        frames = frames_t.shape[2]
+        length = (frames - 1) * self.hop + self.n_fft
+        y = F.fold(frames_t, (1, length), (1, self.n_fft), stride=(1, self.hop))[:, 0, 0]
+        window_sq = self.window.square()[None, :, None].expand(1, -1, frames)
+        env = F.fold(window_sq, (1, length), (1, self.n_fft), stride=(1, self.hop))[:, 0, 0]
+        pad = (self.n_fft - self.hop) // 2
+        return (y / env.clamp_min(1e-8))[:, pad:pad + frames * self.hop]
 
 def export(name, module, args, input_names, output_names, dynamic_axes):
     path = OUT / f"{name}.onnx"
