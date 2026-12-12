@@ -108,8 +108,8 @@ object UltronGemmaRuntime {
     systemPrompt: String,
     history: List<Message>,
     finalPrompt: String,
-    maxOutputTokens: Int = 256,
-    temperature: Double = 0.7
+    maxOutputTokens: Int = 160,
+    temperature: Double = 0.65
   ): String = synchronized(lock) {
     ensureLoaded(context)
     val activeEngine = engine ?: throw IllegalStateException("Gemma belleğe yüklenmedi.")
