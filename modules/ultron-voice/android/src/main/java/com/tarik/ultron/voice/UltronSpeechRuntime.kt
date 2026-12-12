@@ -122,31 +122,34 @@ object UltronSpeechRuntime {
   }
 
   private fun configureTurkishMaleVoice(context: Context, tts: TextToSpeech) {
+    // Start with Turkish language support. Do not require voice names to expose
+    // gender metadata: many Android TTS engines omit that information entirely.
+    val languageResult = tts.setLanguage(Locale("tr", "TR"))
+    check(languageResult != TextToSpeech.LANG_MISSING_DATA &&
+      languageResult != TextToSpeech.LANG_NOT_SUPPORTED) {
+      "Cihazda Türkçe TTS desteği bulunamadı. Android metin okuma ayarlarından Türkçe ses verisini yükle."
+    }
+
     val installedOfflineTurkish = (tts.voices ?: emptySet()).filter { voice ->
       voice.locale.language.equals("tr", ignoreCase = true) &&
         !voice.isNetworkConnectionRequired
     }
     val savedIdentifier = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
       .getString(VOICE_PREF, null)
+
+    // Prefer a previously selected voice, then a voice explicitly marked male.
+    // If Android does not expose gender metadata, use its first offline Turkish
+    // voice rather than disabling all speech for the entire app.
     val selected = installedOfflineTurkish.firstOrNull { it.name == savedIdentifier }
       ?: installedOfflineTurkish.firstOrNull { voice ->
         val identity = (voice.name + " " + voice.features.joinToString(" ")).lowercase(Locale.ROOT)
         listOf("male", "man", "erkek", "masculine").any { token -> identity.contains(token) }
       }
-    if (selected == null) {
-      val available = installedOfflineTurkish.joinToString { it.name }.ifBlank { "yüklü çevrimdışı Türkçe ses bulunamadı" }
-      throw IllegalStateException(
-        "Cihazda erkek olduğu doğrulanabilen çevrimdışı Türkçe TTS sesi bulunamadı. " +
-          "Android metin okuma ayarlarından Türkçe erkek sesi yükle/seç. Bulunan sesler: $available"
-      )
-    }
-    val languageResult = tts.setLanguage(Locale("tr", "TR"))
-    check(languageResult != TextToSpeech.LANG_MISSING_DATA &&
-      languageResult != TextToSpeech.LANG_NOT_SUPPORTED) {
-      "Cihazda Türkçe TTS desteği bulunamadı."
-    }
-    check(tts.setVoice(selected) == TextToSpeech.SUCCESS) {
-      "Seçilen Türkçe erkek sesi etkinleştirilemedi: ${selected.name}"
+      ?: installedOfflineTurkish.firstOrNull()
+
+    if (selected != null) {
+      // setLanguage above is a safe fallback if a device-specific voice cannot be selected.
+      tts.setVoice(selected)
     }
   }
 
