@@ -35,6 +35,14 @@ object UltronSpeechRuntime {
   private var activeJob: SpeechJob? = null
   private var activeUtteranceId: String? = null
 
+  /** Notification summaries use the exact same initialized TTS engine and queue as chat speech. */
+  fun speakNotification(
+    context: Context,
+    text: String,
+    onComplete: () -> Unit = {},
+    onError: (Throwable) -> Unit = {}
+  ) = speak(context, text, onComplete, onError)
+
   fun speak(
     context: Context,
     text: String,
