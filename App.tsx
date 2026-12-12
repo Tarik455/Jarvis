@@ -171,10 +171,6 @@ function AppShell() {
 
   useEffect(() => {
     UltronVoice.isModelInstalled().then(setVoskInstalled).catch(() => {});
-    UltronVoice.isYazgiModelPackInstalled().then(installed => {
-      setYazgiInstalled(installed);
-      setYazgiStatus(installed ? 'Yazgı male-02 modeli cihazda kurulu ve doğrulanmış.' : 'Yazgı ses modeli bu uygulama sürümünde henüz kurulmadı.');
-    }).catch(() => {});
     const wakeSub = UltronVoice.addListener('onWakeWord', () => {
       setTab('CHAT');
       setVoiceStatus('Arama modu açık. ULTRON seni dinliyor.');
