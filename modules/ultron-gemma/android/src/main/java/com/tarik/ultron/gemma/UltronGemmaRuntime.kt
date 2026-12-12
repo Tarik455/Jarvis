@@ -108,7 +108,7 @@ object UltronGemmaRuntime {
     systemPrompt: String,
     history: List<Message>,
     finalPrompt: String,
-    maxOutputTokens: Int = 160,
+    maxOutputTokens: Int = 128,
     temperature: Double = 0.65
   ): String = synchronized(lock) {
     ensureLoaded(context)
