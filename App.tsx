@@ -291,10 +291,10 @@ function AppShell() {
       setVoice(saved.voiceEnabled);
       setVisual(saved.visualMode);
       setIntroEnabled(saved.introEnabled);
-      // Yazgı male-02 is now the canonical default voice profile.
-      // Existing settings are migrated to YAZGI by settings.ts; Android TTS remains an explicit fallback option.
-      setVoiceProfile('YAZGI');
-      UltronVoice.setVoiceProfile('YAZGI').catch(() => {});
+      // settings.ts migrates existing installs to Yazgı male-02 once;
+      // later explicit voice choices remain persistent.
+      setVoiceProfile(saved.voiceProfile);
+      UltronVoice.setVoiceProfile(saved.voiceProfile).catch(() => {});
     }).catch(() => {}).finally(() => setSettingsReady(true));
     let active = true;
     getInstalledModelPath().then(async path => {
