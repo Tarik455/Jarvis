@@ -53,6 +53,7 @@ def run_yazgi():
     try:
         from yazgi_tts import YazgiTTS, RATE
         import torch
+        torch.set_num_threads(max(1, min(4, os.cpu_count() or 1)))
         tts = YazgiTTS()
         wav = tts.say("Merhaba. Ben ULTRON. Size nasıl yardımcı olabilirim.",
                       voice="male-02")
@@ -71,6 +72,7 @@ def run_yazgi():
         entry.update({"status": "ok", "voice": "male-02",
                       "audio": audio_info, "sample_rate": int(RATE),
                       "torch_version": torch.__version__,
+                      "torch_threads": torch.get_num_threads(),
                       "model_modules": model_candidates})
     except Exception as exc:
         entry.update({"status": "failed", "error": repr(exc),
