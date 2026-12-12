@@ -281,7 +281,13 @@ class UltronVoiceModule : Module() {
 
     AsyncFunction("performCallNotificationAction") { action: String ->
       require(action == "accept" || action == "reject") { "Geçersiz arama işlemi." }
-      UltronNotificationListenerService.performCallAction(action)
+      UltronCallAccessibilityService.performCallAction(action) || UltronNotificationListenerService.performCallAction(action)
+    }
+
+    AsyncFunction("openCallAccessibilitySettings") {
+      val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
+      context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      true
     }
 
     AsyncFunction("placeCall") { phone: String ->
