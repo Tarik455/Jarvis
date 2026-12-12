@@ -71,7 +71,10 @@ class UltronNotificationListenerService : NotificationListenerService() {
     val isMessage = isMessageNotification(sbn)
     val isInstagramDm = isInstagram && isMessage
     val isWhatsAppGroup = isWhatsApp && (
-      extras.getBoolean("android.isGroupConversation", false) || conversationTitle.isNotBlank()
+      extras.getBoolean("android.isGroupConversation", false) ||
+        conversationTitle.isNotBlank() ||
+        (subText.isNotBlank() && !subText.equals(appLabel, ignoreCase = true) &&
+          !subText.equals(rawTitle, ignoreCase = true))
     )
     // WhatsApp group notifications may expose both the group and the latest sender.
     // Keep only the stable group conversation name; never create one entry per member.
@@ -119,7 +122,7 @@ class UltronNotificationListenerService : NotificationListenerService() {
     val isCall = sbn.notification.category == android.app.Notification.CATEGORY_CALL
     val allowedToSummarize = isSelectedInstagramDm || isSelectedWhatsAppChat || isCall
     val maySpeakNow = !isDeviceLocked() || isUltronActive()
-    val summaryEnabled = prefs.getBoolean("read_aloud", false)
+    val summaryEnabled = prefs.getBoolean("read_aloud", true)
 
     if (allowedToSummarize && summaryEnabled && maySpeakNow && !sensitive.containsMatchIn("$title $text")) {
       val key = sbn.key + ":" + sbn.postTime
@@ -144,7 +147,9 @@ class UltronNotificationListenerService : NotificationListenerService() {
           }
           withContext(Dispatchers.Main) {
             if (!isDeviceLocked() || isUltronActive()) {
-              UltronSpeechRuntime.speak(applicationContext, summary)
+              UltronSpeechRuntime.speakNotification(applicationContext, summary, onError = { error ->
+                android.util.Log.e("UltronNotifications", "Bildirim seslendirilemedi", error)
+              })
             }
           }
         }
