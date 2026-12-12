@@ -4,14 +4,18 @@
 
 - One native speech runtime serves chat replies, notification summaries, and wake-word replies.
 - The selected profile is persisted and applies to every speech entry point.
-- Female profile: FreyaTTS-small, canonical Leyla seed.
 - Male profile: Yazgı TTS, built-in `male-02`.
-- Both profiles must run locally on Android after their model packs are installed. No cloud TTS and no Pocket TTS.
+- Current scope: Yazgı TTS `male-02` only. FreyaTTS/Leyla is explicitly deferred until the user requests it.
+- Yazgı must run locally on Android after its model pack is installed. No cloud TTS and no Pocket TTS.
 - Keep Android system Turkish TTS only as an explicitly labelled temporary fallback until a model pack is installed.
 
 ## Model-specific export requirements
 
-### FreyaTTS-small (Leyla)
+### FreyaTTS-small (Leyla) — deferred
+
+Do not install, export, test, or integrate Freya unless the user explicitly asks to resume it.
+
+
 
 The released model is a 183.2M parameter character-conditioned flow-matching DiT. It predicts 64-channel latent audio at 25 Hz and requires 32 Euler integration steps. Its duration head determines the latent frame count. The resulting latents must be decoded by the frozen VoxCPM2 AudioVAE to 48 kHz audio.
 
@@ -47,7 +51,7 @@ Exporting only the talker is insufficient: the predictor and codec decoder are a
 
 ## Validation gates
 
-1. Export every required graph on the upstream model code and weights.
+1. Export every required Yazgı graph on the upstream model code and weights.
 2. Compare exported outputs against Python reference outputs for fixed Turkish test sentences.
 3. Verify output duration, sample rate, no empty/NaN audio, and intelligibility.
 4. Run on a real mid-range Android device, measuring peak memory, latency, and thermal behavior.
@@ -55,4 +59,4 @@ Exporting only the talker is insufficient: the predictor and codec decoder are a
 
 ## Current repository state
 
-The app currently routes chat, notification, and wake replies through `UltronSpeechRuntime`, which uses Android `TextToSpeech`. No Freya or Yazgı ONNX graphs are present yet. This document records the complete model components required before claiming either voice is integrated.
+The app currently routes chat, notification, and wake replies through `UltronSpeechRuntime`, which uses Android `TextToSpeech`. No Yazgı ONNX graphs are present yet. Freya work is paused by user request. This document records the complete model components required before claiming either voice is integrated.
