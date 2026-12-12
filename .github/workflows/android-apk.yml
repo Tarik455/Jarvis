@@ -19,7 +19,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          RUN_ID=$(gh run list --workflow "Yazgı TTS model preflight" --branch gemma4-litertlm-integration --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          # Yazgı is dormant. Artifact discovery must never block an Android TTS APK build.
+          RUN_ID=$(gh run list --workflow "Yazgı TTS model preflight" --branch gemma4-litertlm-integration --status success --limit 1 --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)
           if [ -n "$RUN_ID" ] && [ "$RUN_ID" != "null" ]; then
             mkdir -p /tmp/yazgi-artifact
             if gh run download "$RUN_ID" --name tts-preflight-report --dir /tmp/yazgi-artifact; then
