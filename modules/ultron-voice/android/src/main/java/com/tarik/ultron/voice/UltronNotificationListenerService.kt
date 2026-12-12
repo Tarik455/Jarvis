@@ -107,17 +107,22 @@ class UltronNotificationListenerService : NotificationListenerService() {
         (subText.isNotBlank() && !subText.equals(appLabel, ignoreCase = true) &&
           !subText.equals(rawTitle, ignoreCase = true))
     )
-    // WhatsApp group notifications may expose both the group and the latest sender.
-    // Keep only the stable group conversation name; never create one entry per member.
+    // MessagingStyle notifications can expose the sender as android.title while
+    // the actual conversation is in conversationTitle/subText. Always key a
+    // group by its conversation identity, never by the newest sender.
     val whatsappChatName = if (isWhatsAppGroup) {
       canonicalWhatsAppGroupName(
-        conversationTitle.ifBlank { subText.takeIf { it.isNotBlank() && !it.equals(appLabel, true) }.orEmpty() }
-          .ifBlank { rawTitle }
+        conversationTitle.ifBlank {
+          subText.takeIf { it.isNotBlank() && !it.equals(appLabel, true) && !it.equals(rawTitle, true) }.orEmpty()
+        }.ifBlank { rawTitle.ifBlank { title } }
       )
     } else {
-      rawTitle.ifBlank { title }
+      // For direct chats prefer the stable messaging person/conversation label.
+      val messagingUser = extras.getParcelable("android.messagingUser") as? android.app.Person
+      messagingUser?.name?.toString()?.trim().orEmpty()
+        .ifBlank { rawTitle.ifBlank { title } }
     }.trim()
-    val chatNames = listOf(title, rawTitle, subText).filter {
+    val chatNames = listOf(whatsappChatName, title, rawTitle, subText).filter {
       it.isNotBlank() && !it.equals(appLabel, ignoreCase = true)
     }.distinct()
 
@@ -128,21 +133,34 @@ class UltronNotificationListenerService : NotificationListenerService() {
     }
     if (isWhatsApp && isMessage && whatsappChatName.isNotBlank()) {
       val knownChats = prefs.getStringSet("whatsapp_chat_candidates", emptySet())?.toMutableSet() ?: mutableSetOf()
-      if (isWhatsAppGroup) {
-        val groupKey = normalizeChatName(whatsappChatName)
-        // Clean up old per-sender/group-title variants created by earlier versions.
-        knownChats.removeAll { candidate ->
+      val canonical = canonicalWhatsAppGroupName(whatsappChatName)
+      val canonicalKey = normalizeChatName(canonical)
+      // Migrate legacy per-sender variants into the conversation entry. The
+      // old variants are removed from both candidate and selected sets.
+      val aliases = if (isWhatsAppGroup) {
+        knownChats.filter { candidate ->
           val key = normalizeChatName(candidate)
-          key != groupKey && (
+          key != canonicalKey && (
             key == normalizeChatName(rawTitle) ||
               key == normalizeChatName(subText) ||
-              key.startsWith("$groupKey ") ||
-              key.startsWith("$groupKey:")
+              key.startsWith("$canonicalKey ") ||
+              key.startsWith("$canonicalKey:") ||
+              key.endsWith(" $canonicalKey")
           )
-        }
+        }.toSet()
+      } else emptySet()
+      knownChats.removeAll(aliases)
+      knownChats.add(canonical)
+      val selected = prefs.getStringSet("whatsapp_selected_chats", emptySet())?.toMutableSet() ?: mutableSetOf()
+      if (aliases.isNotEmpty()) {
+        val wasAliasSelected = aliases.any { alias -> selected.any { normalizeChatName(it) == normalizeChatName(alias) } }
+        selected.removeAll { item -> aliases.any { normalizeChatName(item) == normalizeChatName(it) } }
+        if (wasAliasSelected) selected.add(canonical)
       }
-      knownChats.add(whatsappChatName)
-      prefs.edit().putStringSet("whatsapp_chat_candidates", knownChats).apply()
+      prefs.edit()
+        .putStringSet("whatsapp_chat_candidates", knownChats)
+        .putStringSet("whatsapp_selected_chats", selected)
+        .apply()
     }
 
     val selectedChats = prefs.getStringSet("whatsapp_selected_chats", emptySet()) ?: emptySet()
