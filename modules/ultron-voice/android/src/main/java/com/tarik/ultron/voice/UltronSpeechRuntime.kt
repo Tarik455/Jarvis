@@ -89,10 +89,11 @@ object UltronSpeechRuntime {
     inferenceExecutor.execute {
       try {
         // Model paketi APK assets içindeyse ilk konuşmada uygulamanın özel alanına kurulur.
-        if (!modelInstallAttempted && !YazgiModelPack.isInstalled(context)) {
+        if (!modelInstallAttempted) {
           try {
-            YazgiModelPack.install(context)
+            if (!YazgiModelPack.isInstalled(context)) YazgiModelPack.install(context)
           } finally {
+            // Avoid re-hashing the full model pack before every utterance.
             modelInstallAttempted = true
           }
         }
