@@ -20,10 +20,6 @@ required = [
     "text-frontend.json",
     "export-report.json",
 ]
-missing = [name for name in required if not (root / name).is_file()]
-if missing:
-    raise SystemExit("Yazgi Android pack incomplete: " + ", ".join(missing))
-
 config = json.loads((root / "export-report.json").read_text(encoding="utf-8"))
 (root / "model-config.json").write_text(
     json.dumps({"model": config.get("model_config", {}),
@@ -32,6 +28,11 @@ config = json.loads((root / "export-report.json").read_text(encoding="utf-8"))
                 "voice": "male-02"}, ensure_ascii=False, indent=2),
     encoding="utf-8",
 )
+
+missing = [name for name in required if not (root / name).is_file()]
+if missing:
+    raise SystemExit("Yazgi Android pack incomplete: " + ", ".join(missing))
+
 manifest = {
     "model": "Yazgi TTS",
     "voice": "male-02",
