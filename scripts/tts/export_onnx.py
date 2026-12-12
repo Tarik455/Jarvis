@@ -186,6 +186,7 @@ def export(name, module, args, input_names, output_names, dynamic_axes):
     report["exports"][name]={"file":path.name,"bytes":path.stat().st_size,"max_abs_error":maxerr,
                              "inputs":input_names,"outputs":output_names}
     print(f"PASS {name}: {path.stat().st_size} bytes; max abs error {maxerr:.6g}")
+    return session
 
 # Bundle the exact built-in male-02 reference codes required by PrefixEncoder.
 voice_codes, voice_speaker = tts.voices["male-02"]
@@ -216,7 +217,7 @@ pos0 = torch.arange(prefix_len, dtype=torch.long).unsqueeze(0)
 mask0 = torch.ones(batch, 1, prefix_len, prefix_len, dtype=torch.bool).tril()
 empty_k = torch.zeros(layers, batch, heads, 0, head_dim)
 empty_v = torch.zeros_like(empty_k)
-export("talker_prefill_kv", talker, (x0,pos0,mask0,empty_k,empty_v),
+talker_session = export("talker_kv", talker, (x0,pos0,mask0,empty_k,empty_v),
        ["hidden","positions","attention_mask","past_key","past_value"],
        ["hidden_out","first_logits","present_key","present_value"],
        {"hidden":{1:"tokens"},"positions":{1:"tokens"},"attention_mask":{2:"tokens",3:"total_tokens"},
@@ -227,12 +228,15 @@ with torch.no_grad():
 x1 = torch.randn(batch,1,dim)
 pos1 = torch.tensor([[prefix_len]],dtype=torch.long)
 mask1 = torch.ones(batch,1,1,prefix_len+1,dtype=torch.bool)
-export("talker_decode_kv", talker, (x1,pos1,mask1,pk,pv),
-       ["hidden","positions","attention_mask","past_key","past_value"],
-       ["hidden_out","first_logits","present_key","present_value"],
-       {"past_key":{3:"past_tokens"},"past_value":{3:"past_tokens"},
-        "attention_mask":{3:"total_tokens"},"present_key":{3:"total_tokens"},
-        "present_value":{3:"total_tokens"}})
+with torch.no_grad():
+    names = ["hidden_out","first_logits","present_key","present_value"]
+    feed = {"hidden":x1.numpy(),"positions":pos1.numpy(),"attention_mask":mask1.numpy(),
+            "past_key":pk.numpy(),"past_value":pv.numpy()}
+    got = talker_session.run(names,feed)
+    expected = talker(x1,pos1,mask1,pk,pv)
+    step_error = max(float(np.max(np.abs(a-b.detach().numpy()))) for a,b in zip(got,expected))
+    if step_error > 2e-3: raise RuntimeError(f"Talker ONNX KV continuation parity failed: {step_error}")
+report["talker_onnx_step_max_abs_error"] = step_error
 
 # Full native inference building blocks: prefix, frame embedding, handoff and
 # autoregressive predictor KV cache.
@@ -262,7 +266,7 @@ ppos = torch.zeros((1,1),dtype=torch.long)
 pmask = torch.ones((1,1,1,1),dtype=torch.bool)
 pk0 = torch.zeros(pred_layers,1,pred_heads,0,pred_head_dim)
 pv0 = torch.zeros_like(pk0)
-export("predictor_prefill_kv", pred, (px,ppos,pmask,pk0,pv0),
+pred_session = export("predictor_kv", pred, (px,ppos,pmask,pk0,pv0),
        ["hidden","positions","attention_mask","past_key","past_value"],
        ["all_head_logits","present_key","present_value"],
        {"past_key":{3:"past_tokens"},"past_value":{3:"past_tokens"},
@@ -273,12 +277,15 @@ with torch.no_grad():
 px1 = torch.randn(1,1,pred_dim)
 ppos1 = torch.ones((1,1),dtype=torch.long)
 pmask1 = torch.ones((1,1,1,2),dtype=torch.bool)
-export("predictor_decode_kv", pred, (px1,ppos1,pmask1,ppk,ppv),
-       ["hidden","positions","attention_mask","past_key","past_value"],
-       ["all_head_logits","present_key","present_value"],
-       {"past_key":{3:"past_tokens"},"past_value":{3:"past_tokens"},
-        "attention_mask":{3:"total_tokens"},"present_key":{3:"total_tokens"},
-        "present_value":{3:"total_tokens"}})
+with torch.no_grad():
+    names = ["all_head_logits","present_key","present_value"]
+    feed = {"hidden":px1.numpy(),"positions":ppos1.numpy(),"attention_mask":pmask1.numpy(),
+            "past_key":ppk.numpy(),"past_value":ppv.numpy()}
+    got = pred_session.run(names,feed)
+    expected = pred(px1,ppos1,pmask1,ppk,ppv)
+    step_error = max(float(np.max(np.abs(a-b.detach().numpy()))) for a,b in zip(got,expected))
+    if step_error > 2e-3: raise RuntimeError(f"Predictor ONNX KV continuation parity failed: {step_error}")
+report["predictor_onnx_step_max_abs_error"] = step_error
 
 # Decoder consumes all 16 residual-FSQ codebooks and produces 24 kHz mono PCM.
 decoder_codes = torch.randint(0, codec.cfg.codebook_size, (1,16,8), dtype=torch.long)
@@ -320,7 +327,7 @@ with torch.no_grad():
         raise RuntimeError(f"Predictor KV cache reference parity failed: prefill={pred_prefill_error}, step={pred_step_error}")
 report["predictor_kv_reference_max_abs_error"] = {"prefill":pred_prefill_error,"step":pred_step_error}
 
-report["android_ready"] = len(report["exports"]) == 11
+report["android_ready"] = len(report["exports"]) == 9
 (OUT/"text-frontend.json").write_text(json.dumps({"char_to_id": TEXT_INDEX, "separator_id": TEXT_SEP, "normalization": "NFC; Turkish I/İ mapping; lowercase; collapse whitespace"}, ensure_ascii=False, indent=2), encoding="utf-8")
 (OUT/"export-report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
 if not report["android_ready"]:
