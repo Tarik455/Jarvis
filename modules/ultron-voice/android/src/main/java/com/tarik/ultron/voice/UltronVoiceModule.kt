@@ -153,9 +153,7 @@ class UltronVoiceModule : Module() {
 
     AsyncFunction("stopDictation") {
       appContext.mainQueue.launch {
-        dictationRecognizer?.let { recognizer -> try { recognizer.cancel() } catch (_: Exception) {}; recognizer.destroy() }
-        dictationRecognizer = null
-        sendEvent("onDictationStatus", mapOf("status" to "stopped"))
+        dictationRecognizer?.let { recognizer -> try { recognizer.stopListening() } catch (_: Exception) {} }
       }
       true
     }
