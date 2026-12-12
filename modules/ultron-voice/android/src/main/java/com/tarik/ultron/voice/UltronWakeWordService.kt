@@ -195,7 +195,12 @@ class UltronWakeWordService : Service() {
 
   private fun broadcast(action: String, value: String) {
     val intent = Intent(action).setPackage(packageName)
-    if (action == ACTION_COMMAND) intent.putExtra("text", value)
+    if (action == ACTION_COMMAND) {
+      intent.putExtra("text", value)
+      getSharedPreferences("ultron_runtime_state", MODE_PRIVATE).edit()
+        .putString("pending_wake_command", value).apply()
+      updateNotification("Komutun hazır. Yanıt için ULTRON'u aç.")
+    }
     if (action == ACTION_STATUS) intent.putExtra("status", value)
     sendBroadcast(intent)
   }
