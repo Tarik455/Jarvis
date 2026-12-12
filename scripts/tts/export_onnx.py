@@ -417,7 +417,7 @@ frame_embedding_np = frame_session.run(
 talker_total = prefix_count + 1
 talker_step = talker_session.run(
     ["hidden_out", "first_logits", "present_key", "present_value"],
-    {"hidden": frame_embedding_np.astype(np.float32),
+    {"hidden": frame_embedding_np.reshape(1, 1, cfg.dim).astype(np.float32),
      "positions": np.asarray([[prefix_count]], dtype=np.int64),
      "attention_mask": np.ones((1, 1, 1, talker_total), dtype=np.bool_),
      "past_key": talker_k_np, "past_value": talker_v_np})
