@@ -12,7 +12,7 @@ function parseRecipient(text: string): string | null {
   return recipient.length >= 2 ? recipient : null;
 }
 function contactSearchName(recipient: string): string {
-  const aliases: Record<string, string> = { annem: 'anne', annemi: 'anne', babam: 'baba', babamı: 'baba', babami: 'baba', abim: 'abi', abimi: 'abi', ablam: 'abla', ablamı: 'abla', ablami: 'abla', kardeşim: 'kardesim', kardeşimi: 'kardesim', eşim: 'esim', eşimi: 'esim' };
+  const aliases: Record<string, string> = { annem: 'anne', annemi: 'anne', babam: 'baba', babami: 'baba', abim: 'abi', abimi: 'abi', ablam: 'abla', ablami: 'abla', kardesim: 'kardesim', kardesimi: 'kardesim', esim: 'esim' };
   return normalize(aliases[normalize(recipient)] ?? recipient);
 }
 export async function handlePhoneCallCommand(text: string): Promise<boolean> {
