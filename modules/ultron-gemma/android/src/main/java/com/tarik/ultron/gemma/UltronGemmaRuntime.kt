@@ -152,7 +152,7 @@ object UltronGemmaRuntime {
       .replace(Regex("\\s+"), " ")
       .trim()
     if (result.isBlank()) throw IllegalStateException("Gemma bildirim özeti oluşturamadı.")
-    result.take(260)
+    return result.take(260)
   }
 
   fun unload() = synchronized(lock) {
