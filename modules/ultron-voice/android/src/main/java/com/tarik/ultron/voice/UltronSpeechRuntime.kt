@@ -1,16 +1,12 @@
 package com.tarik.ultron.voice
 
 import android.content.Context
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import java.util.UUID
-import kotlin.math.max
 
 /**
  * Tek ortak Türkçe konuşma motoru.
