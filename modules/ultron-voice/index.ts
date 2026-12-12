@@ -5,6 +5,7 @@ type VoiceEvents = {
   onRecognizedText: (event: { text: string }) => void;
   onVoiceStatus: (event: { status: string }) => void;
   onNotificationPosted: (event: { app: string; title: string; text: string; packageName: string }) => void;
+  onIncomingCall: (event: { title: string; text: string; hasAnswerAction: boolean; hasRejectAction: boolean }) => void;
   onDictationResult: (event: { text: string }) => void;
   onDictationStatus: (event: { status: string; code?: number }) => void;
 };
@@ -29,6 +30,8 @@ export const UltronVoice = {
   openNotificationAccessSettings: (): Promise<boolean> => NativeVoice.openNotificationAccessSettings(),
   setNotificationReadAloud: (enabled: boolean): Promise<boolean> => NativeVoice.setNotificationReadAloud(enabled),
   getNotificationReadAloud: (): Promise<boolean> => NativeVoice.getNotificationReadAloud(),
+  performCallNotificationAction: (action: 'accept' | 'reject'): Promise<boolean> => NativeVoice.performCallNotificationAction(action),
+  placeCall: (phone: string): Promise<boolean> => NativeVoice.placeCall(phone),
   getInstagramDmCandidates: (): Promise<string[]> => NativeVoice.getInstagramDmCandidates(),
   getSelectedInstagramDms: (): Promise<string[]> => NativeVoice.getSelectedInstagramDms(),
   setSelectedInstagramDms: (chats: string[]): Promise<boolean> => NativeVoice.setSelectedInstagramDms(chats),
