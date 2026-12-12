@@ -191,11 +191,16 @@ object UltronSpeechRuntime {
 
   fun stop() {
     mainHandler.post {
-      queue.clear()
+      val cancellation = IllegalStateException("Seslendirme kullanıcı tarafından durduruldu.")
       engine?.stop()
       activeUtteranceId = null
+      val current = activeJob
       activeJob = null
       isSpeaking = false
+      current?.onError(cancellation)
+      while (queue.isNotEmpty()) {
+        queue.removeFirst().onError(cancellation)
+      }
     }
   }
 
