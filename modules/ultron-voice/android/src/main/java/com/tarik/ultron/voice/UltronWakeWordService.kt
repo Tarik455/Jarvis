@@ -82,9 +82,21 @@ class UltronWakeWordService : Service() {
       .replace(Regex("[^a-z0-9\\s]"), " ")
       .replace(Regex("\\s+"), " ")
       .trim()
-    // The Turkish Vosk model may omit "hey" or approximate the final n
-    // in the English name. Keep the relaxed "ultra" match tied to "hey"
-    // to reduce accidental activations during ordinary conversation.
+
+    // Accept the requested casual Turkish call-outs as well as the original
+    // wake phrase. Match complete phrases to avoid waking on unrelated words.
+    val casualWakePhrases = listOf(
+      "lan ultron",
+      "naber ultron",
+      "lan teneke",
+      "naber teneke",
+      "hey teneke"
+    )
+    if (casualWakePhrases.any { phrase ->
+        Regex("(^|\\s)" + Regex.escape(phrase) + "($|\\s)").containsMatchIn(normalized)
+      }) return true
+
+    // Vosk can omit "hey" or approximate the final n in "Ultron".
     return Regex("(^|\\s)(hey\\s+)?ultron($|\\s)").containsMatchIn(normalized) ||
       Regex("(^|\\s)hey\\s+ultra(n)?($|\\s)").containsMatchIn(normalized)
   }
