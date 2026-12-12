@@ -32,7 +32,6 @@ class UltronWakeWordService : Service() {
     private const val CHANNEL_ID = "ultron-wakeword"
     private const val NOTIFICATION_ID = 7310
     private const val SAMPLE_RATE = 16000
-    private const val SESSION_TIMEOUT_MS = 25000L
   }
 
   @Volatile private var running = false
@@ -105,7 +104,7 @@ class UltronWakeWordService : Service() {
     speaking = true
     UltronSpeechRuntime.speak(
       applicationContext,
-      "N'oldu?",
+      "Efendim?",
       onComplete = {
         resetRecognizerRequested = true
         speaking = false
@@ -133,7 +132,6 @@ class UltronWakeWordService : Service() {
         broadcast(ACTION_STATUS, "Dinleme açık. “Hey, ULTRON” diyebilirsin.")
         val buffer = ByteArray(bufferSize)
         var awakened = false
-        var sessionStartedAt = 0L
         var lastSpeechAt = 0L
         val sessionText = StringBuilder()
         while (running && !Thread.currentThread().isInterrupted) {
@@ -158,7 +156,6 @@ class UltronWakeWordService : Service() {
             if (finalized) current.reset()
             if (wakeDetected) {
               awakened = true
-              sessionStartedAt = System.currentTimeMillis()
               current.reset()
               broadcast(ACTION_WAKE, "Hey, Ultron")
               updateNotification("ULTRON uyandı. Konuşabilirsin.")
@@ -185,22 +182,12 @@ class UltronWakeWordService : Service() {
               sessionText.clear()
               if (command.isNotEmpty()) broadcast(ACTION_COMMAND, command)
               awakened = false
-              sessionStartedAt = 0L
+              // Keep the conversation session active after each turn. The app pauses
+              // recognition while TTS is speaking, then resumes this same session.
               lastSpeechAt = 0L
               current.reset()
-              updateNotification("“Hey, ULTRON” uyandırma kelimesi bekleniyor.")
-              broadcast(ACTION_STATUS, "Konuşma tamamlandı; yanıt hazırlanıyor.")
-            }
-            if (awakened && System.currentTimeMillis() - sessionStartedAt > SESSION_TIMEOUT_MS) {
-              val command = sessionText.toString().trim()
-              sessionText.clear()
-              if (command.isNotEmpty()) broadcast(ACTION_COMMAND, command)
-              awakened = false
-              sessionStartedAt = 0L
-              lastSpeechAt = 0L
-              current.reset()
-              updateNotification("“Hey, ULTRON” uyandırma kelimesi bekleniyor.")
-              broadcast(ACTION_STATUS, "Konuşma oturumu sona erdi; uyandırma kelimesi bekleniyor.")
+              updateNotification("Arama modu açık. ULTRON seni dinliyor.")
+              broadcast(ACTION_STATUS, "Yanıt hazırlanıyor; cevap sonrası dinlemeye devam edeceğim.")
             }
           }
         }
