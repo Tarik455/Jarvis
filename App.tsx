@@ -340,7 +340,7 @@ function AppShell() {
         }
       }
       if (localModelReady) {
-        const history = messages.slice(-4).map(m => ({ role: m.role, content: m.text.slice(-650) })) as { role: 'user' | 'assistant'; content: string }[];
+        const history = messages.slice(-3).map(m => ({ role: m.role, content: m.text.slice(-480) })) as { role: 'user' | 'assistant'; content: string }[];
         const userContent = researchRequested
           ? researchAvailable
             ? `Soru: ${text}\n\nAraştırma bulguları:\n${researchContext}\n\nBulguları kullanarak doğrudan soruyu cevapla. İlk cümlede sonucu söyle. Doğal ve kısa Türkçe konuş; kaynakları ham listeleme. İlgili iddialara [1], [2] ekle. Kaynaklar soruyu cevaplamıyorsa bunu açıkça belirt, bilgi uydurma.`
