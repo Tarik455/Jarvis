@@ -275,6 +275,30 @@ class UltronVoiceModule : Module() {
       manager.isNotificationListenerAccessGranted(ComponentName(context, UltronNotificationListenerService::class.java))
     }
 
+    AsyncFunction("isNotificationListenerConnected") {
+      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction false
+      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        .getBoolean("listener_connected", false)
+    }
+
+    AsyncFunction("isIgnoringBatteryOptimizations") {
+      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction false
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) true
+      else {
+        val power = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        power.isIgnoringBatteryOptimizations(context.packageName)
+      }
+    }
+
+    AsyncFunction("openAppBatterySettings") {
+      val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
+      val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+        .setData(android.net.Uri.parse("package:" + context.packageName))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      context.startActivity(intent)
+      true
+    }
+
     AsyncFunction("openNotificationAccessSettings") {
       val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
       context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
