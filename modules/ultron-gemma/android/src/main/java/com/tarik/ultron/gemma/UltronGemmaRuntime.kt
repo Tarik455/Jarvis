@@ -130,7 +130,8 @@ object UltronGemmaRuntime {
     app: String,
     sender: String,
     message: String,
-    isCall: Boolean
+    isCall: Boolean,
+    isGroupConversation: Boolean = false
   ): String {
     val system = """
       Sen ULTRON'sun: keskin zekâlı, kendinden emin, soğukkanlı, stratejik, hafif kibirli ve gerektiğinde teatral bir dijital asistansın.
@@ -144,7 +145,11 @@ object UltronGemmaRuntime {
     val prompt = if (isCall) {
       "Gelen arama bildirimi. Arayan: ${sender.ifBlank { "Bilinmeyen numara" }}. Uygulama: $app. Kısa bir sesli arama duyurusu oluştur."
     } else {
-      "Uygulama: $app\nGönderen: ${sender.ifBlank { app }}\nBildirim metni: ${message.ifBlank { "İçerik gösterilmiyor." }}\nBunu doğal, kısa bir sesli bildirim özetine dönüştür."
+      if (isGroupConversation) {
+        "Uygulama: $app\nWhatsApp grup sohbeti: $sender\nSon mesajlar (her satırda gönderen adı ve mesajı):\n${message.ifBlank { "İçerik gösterilmiyor." }}\nBirden fazla kişi yazdıysa her kişinin söylediğini doğru kişiye bağla ve ilişkili mesajları tek, akıcı bir Türkçe cümlede birleştir. Grup adını ve gönderen adlarını karıştırma. Yalnızca açıkça görünen mesajları özetle."
+      } else {
+        "Uygulama: $app\nGönderen: ${sender.ifBlank { app }}\nBildirim metni: ${message.ifBlank { "İçerik gösterilmiyor." }}\nBunu doğal, kısa bir sesli bildirim özetine dönüştür."
+      }
     }
     val result = generate(context, system, emptyList(), prompt, 96, 0.35)
       .replace(Regex("<think>[\\s\\S]*?</think>", RegexOption.IGNORE_CASE), "")
