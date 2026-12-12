@@ -14,6 +14,9 @@ required = [
     "frame_embedding.onnx",
     "codec_decoder.onnx",
     "male-02-reference.npz",
+    "male-02-reference-codes.i64",
+    "male-02-reference.json",
+    "model-config.json",
     "text-frontend.json",
     "export-report.json",
 ]
@@ -21,6 +24,14 @@ missing = [name for name in required if not (root / name).is_file()]
 if missing:
     raise SystemExit("Yazgi Android pack incomplete: " + ", ".join(missing))
 
+config = json.loads((root / "export-report.json").read_text(encoding="utf-8"))
+(root / "model-config.json").write_text(
+    json.dumps({"model": config.get("model_config", {}),
+                "codec": config.get("codec_config", {}),
+                "sample_rate": 24000,
+                "voice": "male-02"}, ensure_ascii=False, indent=2),
+    encoding="utf-8",
+)
 manifest = {
     "model": "Yazgi TTS",
     "voice": "male-02",
