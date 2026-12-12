@@ -248,19 +248,19 @@ report["talker_onnx_step_max_abs_error"] = step_error
 # autoregressive predictor KV cache.
 text_ids = torch.randint(0, model.cfg.vocab, (1,12), dtype=torch.long)
 text_len = torch.tensor([12], dtype=torch.long)
-export("prefix_encoder", PrefixEncoder(model), (text_ids,text_len,ref,valid),
+prefix_session = export("prefix_encoder", PrefixEncoder(model), (text_ids,text_len,ref,valid),
        ["text_ids","text_len","ref_codes","ref_valid"],["prefix_with_bos","prefix_len"],
        {"text_ids":{1:"text_tokens"},"ref_codes":{1:"reference_frames"},
         "ref_valid":{1:"reference_frames"},"prefix_with_bos":{1:"prefix_tokens"}})
 frame_codes = torch.randint(0, model.cfg.codebook, (1,16), dtype=torch.long)
-export("frame_embedding", FrameEmbedding(model), (frame_codes,),
+frame_session = export("frame_embedding", FrameEmbedding(model), (frame_codes,),
        ["frame_codes"],["frame_embedding"],{})
 talker_hidden = torch.randn(1, model.cfg.dim)
-export("handoff_projection", HandoffProjection(model), (talker_hidden,),
+handoff_session = export("handoff_projection", HandoffProjection(model), (talker_hidden,),
        ["talker_hidden"],["handoff"],{})
 code = torch.randint(0, model.cfg.codebook, (1,), dtype=torch.long)
 level_index = torch.tensor([0], dtype=torch.long)
-export("predictor_code_embedding", PredictorCodeEmbedding(model.pred_embed), (code,level_index),
+predictor_embed_session = export("predictor_code_embedding", PredictorCodeEmbedding(model.pred_embed), (code,level_index),
        ["previous_code","level_index"],["predictor_embedding"],{})
 pred = PredictorKVCache(model.predictor, model.heads).eval()
 pred_dim = model.cfg.pred_dim
@@ -296,7 +296,7 @@ report["predictor_onnx_step_max_abs_error"] = step_error
 # Decoder consumes all 16 residual-FSQ codebooks and produces 24 kHz mono PCM.
 decoder_codes = torch.randint(0, codec.cfg.codebook_size, (1,16,8), dtype=torch.long)
 codec_wrapper = CodecDecoder(codec)
-export("codec_decoder", codec_wrapper, (decoder_codes,),
+decoder_session = export("codec_decoder", codec_wrapper, (decoder_codes,),
        ["codec_codes"],["audio_24khz"],
        {"codec_codes":{2:"frames"},"audio_24khz":{1:"audio_samples"}})
 with torch.no_grad():
@@ -354,6 +354,79 @@ with torch.no_grad():
     if max(pred_prefill_error,pred_step_error) > 2e-3:
         raise RuntimeError(f"Predictor KV cache reference parity failed: prefill={pred_prefill_error}, step={pred_step_error}")
 report["predictor_kv_reference_max_abs_error"] = {"prefill":pred_prefill_error,"step":pred_step_error}
+
+# End-to-end Android inference smoke test: text -> prefix -> talker KV -> predictor
+# KV -> frame embedding -> codec PCM. One frame is sufficient to validate every
+# graph boundary and cache tensor layout without making CI synthesize a long clip.
+smoke_text = "merhaba"
+smoke_ids = [TEXT_INDEX[ch] for ch in smoke_text if ch in TEXT_INDEX]
+if not smoke_ids:
+    raise RuntimeError("No supported tokens in Android pipeline smoke text")
+prefix_values = prefix_session.run(
+    ["prefix_with_bos", "prefix_len"],
+    {"text_ids": np.asarray([smoke_ids], dtype=np.int64),
+     "text_len": np.asarray([len(smoke_ids)], dtype=np.int64),
+     "ref_codes": ref.cpu().numpy().astype(np.int64),
+     "ref_valid": valid.cpu().numpy().astype(np.bool_)})
+prefix_hidden_np, prefix_len_np = prefix_values
+prefix_count = int(prefix_len_np.reshape(-1)[0])
+cfg = model.cfg
+talker_head_dim = cfg.dim // cfg.heads
+talker_empty = np.zeros((cfg.layers, 1, cfg.heads, 0, talker_head_dim), dtype=np.float32)
+prefix_mask_np = np.tril(np.ones((1, 1, prefix_count, prefix_count), dtype=np.bool_))
+talker_values = talker_session.run(
+    ["hidden_out", "first_logits", "present_key", "present_value"],
+    {"hidden": prefix_hidden_np.astype(np.float32),
+     "positions": np.arange(prefix_count, dtype=np.int64).reshape(1, -1),
+     "attention_mask": prefix_mask_np,
+     "past_key": talker_empty, "past_value": talker_empty})
+talker_hidden_np, first_logits_np, talker_k_np, talker_v_np = talker_values
+first_code = int(np.argmax(first_logits_np[0, -1]))
+if first_code >= cfg.codebook:
+    raise RuntimeError("Android pipeline smoke test produced EOS before its first audio frame")
+handoff_np = handoff_session.run(
+    ["handoff"], {"talker_hidden": talker_hidden_np[:, -1, :].astype(np.float32)})[0]
+pred_head_dim = cfg.pred_dim // cfg.pred_heads
+pred_empty = np.zeros((cfg.pred_layers, 1, cfg.pred_heads, 0, pred_head_dim), dtype=np.float32)
+pred_values = pred_session.run(
+    ["all_head_logits", "present_key", "present_value"],
+    {"hidden": handoff_np.reshape(1, 1, cfg.pred_dim).astype(np.float32),
+     "positions": np.zeros((1, 1), dtype=np.int64),
+     "attention_mask": np.ones((1, 1, 1, 1), dtype=np.bool_),
+     "past_key": pred_empty, "past_value": pred_empty})
+_, pred_k_np, pred_v_np = pred_values
+pred_len = 1
+frame_codes_np = np.zeros((1, 16), dtype=np.int64)
+frame_codes_np[0, 0] = first_code
+for level in range(15):
+    embedding_np = predictor_embed_session.run(
+        ["predictor_embedding"],
+        {"previous_code": np.asarray([frame_codes_np[0, level]], dtype=np.int64),
+         "level_index": np.asarray([level], dtype=np.int64)})[0]
+    total = pred_len + 1
+    logits_np, next_k_np, next_v_np = pred_session.run(
+        ["all_head_logits", "present_key", "present_value"],
+        {"hidden": embedding_np.reshape(1, 1, cfg.pred_dim).astype(np.float32),
+         "positions": np.asarray([[pred_len]], dtype=np.int64),
+         "attention_mask": np.ones((1, 1, 1, total), dtype=np.bool_),
+         "past_key": pred_k_np, "past_value": pred_v_np})
+    frame_codes_np[0, level + 1] = int(np.argmax(logits_np[0, level, 0]))
+    pred_k_np, pred_v_np, pred_len = next_k_np, next_v_np, total
+frame_embedding_np = frame_session.run(
+    ["frame_embedding"], {"frame_codes": frame_codes_np})[0]
+audio_np = decoder_session.run(
+    ["audio_24khz"],
+    {"codec_codes": frame_codes_np.reshape(1, 16, 1)})[0]
+if audio_np.size == 0 or not np.isfinite(audio_np).all():
+    raise RuntimeError("Android pipeline smoke test produced invalid PCM audio")
+report["android_pipeline_smoke"] = {
+    "text": smoke_text,
+    "frames": 1,
+    "pcm_samples": int(audio_np.size),
+    "sample_rate": 24000,
+    "finite_pcm": True,
+    "first_frame_embedding_values": int(frame_embedding_np.size),
+}
 
 report["model_config"] = vars(model.cfg)
 report["codec_config"] = vars(codec.cfg)
