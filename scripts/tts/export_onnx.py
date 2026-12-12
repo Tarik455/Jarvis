@@ -414,6 +414,15 @@ for level in range(15):
     pred_k_np, pred_v_np, pred_len = next_k_np, next_v_np, total
 frame_embedding_np = frame_session.run(
     ["frame_embedding"], {"frame_codes": frame_codes_np})[0]
+talker_total = prefix_count + 1
+talker_step = talker_session.run(
+    ["hidden_out", "first_logits", "present_key", "present_value"],
+    {"hidden": frame_embedding_np.astype(np.float32),
+     "positions": np.asarray([[prefix_count]], dtype=np.int64),
+     "attention_mask": np.ones((1, 1, 1, talker_total), dtype=np.bool_),
+     "past_key": talker_k_np, "past_value": talker_v_np})
+if not all(np.isfinite(value).all() for value in talker_step[:2]):
+    raise RuntimeError("Android talker KV continuation produced invalid values")
 audio_np = decoder_session.run(
     ["audio_24khz"],
     {"codec_codes": frame_codes_np.reshape(1, 16, 1)})[0]
