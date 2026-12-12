@@ -12,6 +12,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.os.Bundle
+import android.os.Build
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.Promise
@@ -120,7 +121,16 @@ class UltronVoiceModule : Module() {
       appContext.mainQueue.launch {
         try {
           dictationRecognizer?.destroy()
-          val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+          // Prefer Android's on-device recognizer when the installed speech service supports it.
+          // Fall back to the system recognizer only when no on-device Turkish engine is available.
+          val recognizer = if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+          ) {
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+          } else {
+            SpeechRecognizer.createSpeechRecognizer(context)
+          }
           dictationRecognizer = recognizer
           recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) { sendEvent("onDictationStatus", mapOf("status" to "listening")) }
@@ -128,7 +138,11 @@ class UltronVoiceModule : Module() {
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
-            override fun onError(error: Int) { sendEvent("onDictationStatus", mapOf("status" to "error")); dictationRecognizer?.destroy(); dictationRecognizer = null }
+            override fun onError(error: Int) {
+              sendEvent("onDictationStatus", mapOf("status" to "error", "code" to error))
+              dictationRecognizer?.destroy()
+              dictationRecognizer = null
+            }
             override fun onResults(results: Bundle?) {
               val recognized = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
               if (recognized.isNotBlank()) sendEvent("onDictationResult", mapOf("text" to recognized))
@@ -144,6 +158,7 @@ class UltronVoiceModule : Module() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
           }
           recognizer.startListening(intent)
         } catch (error: Exception) { sendEvent("onDictationStatus", mapOf("status" to "error")); throw error }
