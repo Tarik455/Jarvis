@@ -156,7 +156,8 @@ object UltronSpeechRuntime {
     activeTrack = track
     try {
       // 24 kHz kaynağı 0.92 hızda çalar; aynı zamanda istenen daha tok tonu korur.
-      track.playbackRate = YAZGI_PLAYBACK_RATE
+      val playbackRateResult = track.setPlaybackRate(YAZGI_PLAYBACK_RATE)
+      check(playbackRateResult == AudioTrack.SUCCESS) { "Yazgı 0.92 ses hızı ayarlanamadı." }
       track.play()
       val chunkSize = 4_096
       var offset = 0
@@ -169,9 +170,14 @@ object UltronSpeechRuntime {
         check(written > 0) { "Yazgı ses verisi hoparlöre aktarılamadı: $written" }
         offset += written
       }
+      val playbackDeadline = System.nanoTime() +
+        ((audio.size.toDouble() / YAZGI_PLAYBACK_RATE.toDouble()) * 1_000_000_000.0).toLong() +
+        10_000_000_000L
       while (generation == speechGeneration &&
         track.playbackHeadPosition.toLong() < audio.size.toLong()
       ) {
+        check(System.nanoTime() < playbackDeadline) { "Yazgı ses oynatımı zaman aşımına uğradı." }
+        check(track.playState == AudioTrack.PLAYSTATE_PLAYING) { "Yazgı ses oynatımı beklenmedik şekilde durdu." }
         Thread.sleep(20)
       }
       if (generation != speechGeneration) throw CancellationException("Konuşma iptal edildi.")
