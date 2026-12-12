@@ -3,33 +3,26 @@ package com.tarik.ultron.voice
 import android.app.KeyguardManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import com.tarik.ultron.gemma.UltronGemmaRuntime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import android.content.Intent
 import android.os.Bundle
 import android.content.ComponentName
 import android.os.Build
+import java.util.Locale
 
 class UltronNotificationListenerService : NotificationListenerService() {
   companion object {
     const val ACTION_NOTIFICATION = "com.tarik.ultron.NOTIFICATION"
     private const val PREFS = "ultron_notification_prefs"
-    private const val HISTORY = "recent_notifications"
-    private const val MAX_HISTORY = 20
     private val sensitive = Regex("(?i)(one[- ]?time|verification|verify|code|passcode|password|şifre|doğrulama kodu|tek kullanımlık|otp|banka|bankacılık|güvenlik kodu)")
   }
 
   private var lastSpokenKey = ""
-  private val summaryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-  override fun onCreate() {
-    super.onCreate()
-  }
+  private val speechScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
   override fun onListenerConnected() {
     super.onListenerConnected()
@@ -45,85 +38,91 @@ class UltronNotificationListenerService : NotificationListenerService() {
       .putLong("listener_last_disconnected_at", System.currentTimeMillis())
       .apply()
     super.onListenerDisconnected()
-    // Android may temporarily unbind notification listeners. Ask the system to rebind.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
       try {
         requestRebind(ComponentName(this, UltronNotificationListenerService::class.java))
-      } catch (_: Exception) {
-        // The system retries binding when notification-listener access is restored.
-      }
+      } catch (_: Exception) {}
     }
   }
 
   override fun onNotificationPosted(sbn: StatusBarNotification) {
     if (sbn.packageName == packageName) return
     val extras = sbn.notification.extras ?: Bundle.EMPTY
-    val title = extras.getCharSequence("android.title")?.toString()?.trim().orEmpty()
-    val text = (extras.getCharSequence("android.bigText") ?: extras.getCharSequence("android.text"))?.toString()?.trim().orEmpty()
+    val rawTitle = extras.getCharSequence("android.title")?.toString()?.trim().orEmpty()
+    val conversationTitle = extras.getCharSequence("android.conversationTitle")?.toString()?.trim().orEmpty()
+    val subText = extras.getCharSequence("android.subText")?.toString()?.trim().orEmpty()
+    val title = conversationTitle.ifBlank { rawTitle }
+    val text = (extras.getCharSequence("android.bigText")
+      ?: extras.getCharSequence("android.text"))?.toString()?.trim().orEmpty()
     if (title.isBlank() && text.isBlank()) return
+
     val appLabel = appLabel(sbn.packageName)
-    val event = Intent(ACTION_NOTIFICATION).setPackage(packageName)
+    sendBroadcast(Intent(ACTION_NOTIFICATION).setPackage(packageName)
       .putExtra("app", appLabel)
       .putExtra("title", title)
       .putExtra("text", text)
-      .putExtra("packageName", sbn.packageName)
-    sendBroadcast(event)
+      .putExtra("packageName", sbn.packageName))
 
     val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
     val isInstagram = sbn.packageName == "com.instagram.android"
-    val isInstagramDm = isInstagram && isMessageNotification(sbn)
-    if (isInstagramDm && title.isNotBlank()) {
+    val isWhatsApp = sbn.packageName == "com.whatsapp" || sbn.packageName == "com.whatsapp.w4b"
+    val isMessage = isMessageNotification(sbn)
+    val isInstagramDm = isInstagram && isMessage
+    val chatNames = listOf(title, rawTitle, subText).filter { it.isNotBlank() }.distinct()
+
+    if (isInstagramDm) {
       val knownChats = prefs.getStringSet("instagram_dm_candidates", emptySet())?.toMutableSet() ?: mutableSetOf()
-      knownChats.add(title)
+      knownChats.addAll(chatNames)
       prefs.edit().putStringSet("instagram_dm_candidates", knownChats).apply()
     }
-    val isWhatsApp = sbn.packageName == "com.whatsapp" || sbn.packageName == "com.whatsapp.w4b"
-    val isCall = sbn.notification.category == android.app.Notification.CATEGORY_CALL
-    if (isWhatsApp && title.isNotBlank() && isMessageNotification(sbn)) {
+    if (isWhatsApp && isMessage) {
       val knownChats = prefs.getStringSet("whatsapp_chat_candidates", emptySet())?.toMutableSet() ?: mutableSetOf()
-      knownChats.add(title)
+      knownChats.addAll(chatNames)
       prefs.edit().putStringSet("whatsapp_chat_candidates", knownChats).apply()
     }
+
     val selectedChats = prefs.getStringSet("whatsapp_selected_chats", emptySet()) ?: emptySet()
     val selectedInstagramChats = prefs.getStringSet("instagram_selected_dms", emptySet()) ?: emptySet()
-    val isSelectedWhatsAppChat = isWhatsApp && title in selectedChats && isMessageNotification(sbn)
-    val isSelectedInstagramDm = isInstagramDm && title in selectedInstagramChats
+    val isSelectedWhatsAppChat = isWhatsApp && isMessage && matchesSelectedChat(chatNames, selectedChats)
+    val isSelectedInstagramDm = isInstagramDm && matchesSelectedChat(chatNames, selectedInstagramChats)
+    val isCall = sbn.notification.category == android.app.Notification.CATEGORY_CALL
     val allowedToRead = isSelectedInstagramDm || isSelectedWhatsAppChat || isCall
-    val maySpeakOnLockScreen = !isDeviceLocked() || isUltronActive()
-    if (allowedToRead && prefs.getBoolean("read_aloud", false) && maySpeakOnLockScreen && !sensitive.containsMatchIn(title + " " + text)) {
+    val maySpeakNow = !isDeviceLocked() || isUltronActive()
+    val readEnabled = prefs.getBoolean("read_aloud", false)
+
+    if (allowedToRead && readEnabled && maySpeakNow && !sensitive.containsMatchIn("$title $text")) {
       val key = sbn.key + ":" + sbn.postTime
       if (key != lastSpokenKey) {
         lastSpokenKey = key
-        // The listener runs independently of the React screen. It asks the same
-        // process-wide Gemma E2B engine used by chat, then speaks the result.
-        summaryScope.launch {
-          val summary = try {
-            UltronGemmaRuntime.summarizeNotification(
-              applicationContext,
-              appLabel,
-              title,
-              text,
-              isCall
-            )
-          } catch (_: Exception) {
-            "Yeni bir bildirim aldın. ULTRON şu anda içeriğini özetleyemedi."
-          }
-          withContext(Dispatchers.Main) {
-            if (!isDeviceLocked() || isUltronActive()) {
-              UltronSpeechRuntime.speak(applicationContext, summary)
-            }
-          }
+        // Read the selected notification content directly. Do not depend on the
+        // chat LLM being loaded just to announce/read a notification.
+        val spokenText = buildString {
+          append(appLabel)
+          if (title.isNotBlank()) append(". $title")
+          if (text.isNotBlank()) append(". $text")
+          if (isCall && text.isBlank()) append(". Gelen arama.")
         }
+        UltronSpeechRuntime.speak(applicationContext, spokenText)
       }
     }
   }
 
+  private fun matchesSelectedChat(candidates: List<String>, selected: Set<String>): Boolean {
+    val selectedNormalized = selected.map { normalizeChatName(it) }.filter { it.isNotBlank() }.toSet()
+    return candidates.any { normalizeChatName(it) in selectedNormalized }
+  }
+
+  private fun normalizeChatName(value: String): String =
+    value.trim().lowercase(Locale("tr", "TR")).replace(Regex("\\s+"), " ")
+
   private fun isMessageNotification(sbn: StatusBarNotification): Boolean {
     val notification = sbn.notification
     val extras = notification.extras ?: Bundle.EMPTY
+    val template = extras.getString("android.template").orEmpty()
     return notification.category == android.app.Notification.CATEGORY_MESSAGE ||
       extras.containsKey("android.messages") ||
-      extras.containsKey("android.messagingUser")
+      extras.containsKey("android.messagingUser") ||
+      template.contains("MessagingStyle")
   }
 
   private fun isUltronActive(): Boolean =
@@ -162,7 +161,7 @@ class UltronNotificationListenerService : NotificationListenerService() {
     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
       .putBoolean("listener_connected", false)
       .apply()
-    summaryScope.cancel()
+    speechScope.cancel()
     super.onDestroy()
   }
 }
