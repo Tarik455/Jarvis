@@ -101,9 +101,18 @@ class UltronNotificationListenerService : NotificationListenerService() {
     val isWhatsApp = sbn.packageName == "com.whatsapp" || sbn.packageName == "com.whatsapp.w4b"
     val isMessage = isMessageNotification(sbn)
     val isInstagramDm = isInstagram && isMessage
+    val messagingSenderNames = extras.getParcelableArray("android.messages")
+      ?.mapNotNull { it as? Bundle }
+      ?.mapNotNull { bundle ->
+        val person = bundle.getParcelable("sender_person") as? android.app.Person
+        person?.name?.toString()?.trim().orEmpty()
+          .ifBlank { bundle.getCharSequence("sender")?.toString()?.trim().orEmpty() }
+          .takeIf { it.isNotBlank() }
+      }?.toSet().orEmpty()
     val isWhatsAppGroup = isWhatsApp && (
       extras.getBoolean("android.isGroupConversation", false) ||
         conversationTitle.isNotBlank() ||
+        messagingSenderNames.size > 1 ||
         (subText.isNotBlank() && !subText.equals(appLabel, ignoreCase = true) &&
           !subText.equals(rawTitle, ignoreCase = true))
     )
@@ -137,16 +146,7 @@ class UltronNotificationListenerService : NotificationListenerService() {
       val canonicalKey = normalizeChatName(canonical)
       // Migrate legacy per-sender variants into the conversation entry. The
       // old variants are removed from both candidate and selected sets.
-      val groupSenders = if (isWhatsAppGroup) {
-        extras.getParcelableArray("android.messages")
-          ?.mapNotNull { it as? Bundle }
-          ?.mapNotNull { bundle ->
-            val person = bundle.getParcelable("sender_person") as? android.app.Person
-            person?.name?.toString()?.trim()
-              .orEmpty().ifBlank { bundle.getCharSequence("sender")?.toString()?.trim().orEmpty() }
-              .takeIf { it.isNotBlank() }
-          }?.toSet().orEmpty()
-      } else emptySet()
+      val groupSenders = if (isWhatsAppGroup) messagingSenderNames else emptySet()
       val aliasKeys = groupSenders.map { normalizeChatName(it) }.toSet() +
         setOf(normalizeChatName(rawTitle), normalizeChatName(subText))
       val aliases = if (isWhatsAppGroup) {
