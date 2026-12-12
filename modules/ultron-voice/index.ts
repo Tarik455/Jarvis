@@ -21,6 +21,7 @@ export const UltronVoice = {
   startDictation: (): Promise<boolean> => NativeVoice.startDictation(),
   stopDictation: (): Promise<boolean> => NativeVoice.stopDictation(),
   consumeWakeChatRequest: (): Promise<boolean> => NativeVoice.consumeWakeChatRequest(),
+  consumeWakeCommand: (): Promise<string> => NativeVoice.consumeWakeCommand(),
   hasNotificationAccess: (): Promise<boolean> => NativeVoice.hasNotificationAccess(),
   openNotificationAccessSettings: (): Promise<boolean> => NativeVoice.openNotificationAccessSettings(),
   setNotificationReadAloud: (enabled: boolean): Promise<boolean> => NativeVoice.setNotificationReadAloud(enabled),
