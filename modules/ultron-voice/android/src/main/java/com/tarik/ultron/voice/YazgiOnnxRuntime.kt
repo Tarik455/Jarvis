@@ -270,6 +270,7 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
         return created
       }
     }
+    fun stopCurrent() { instance?.stop() }
     fun shutdown() { synchronized(this) { instance?.close(); instance = null } }
   }
 }
