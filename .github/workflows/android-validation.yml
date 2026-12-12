@@ -37,17 +37,36 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Print toolchain versions
+        run: |
+          node --version
+          npm --version
+          java -version
+          git --version
+
       - name: Install JavaScript dependencies
-        run: npm install
+        shell: bash
+        run: |
+          set -o pipefail
+          npm install --no-audit --no-fund 2>&1 | tee /tmp/npm-install.log
 
       - name: TypeScript validation
-        run: npm run typecheck
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run typecheck 2>&1 | tee /tmp/typecheck.log
 
       - name: Generate PNG launcher icon from ULTRON artwork
-        run: npx --yes --package sharp-cli sharp -i assets/ultron-face.svg -o assets/ultron-face.png resize 1024 1024
+        shell: bash
+        run: |
+          set -o pipefail
+          npx --yes --package sharp-cli sharp -i assets/ultron-face.svg -o assets/ultron-face.png resize 1024 1024 2>&1 | tee /tmp/icon-generation.log
 
       - name: Generate Android native project (no APK build)
-        run: npx expo prebuild --platform android --no-install --non-interactive
+        shell: bash
+        run: |
+          set -o pipefail
+          npx expo prebuild --platform android --no-install --non-interactive 2>&1 | tee /tmp/expo-prebuild.log
 
       - name: Verify Android project structure
         run: |
@@ -55,3 +74,12 @@ jobs:
           test -f android/app/build.gradle
           test -f android/settings.gradle
           echo "TypeScript and Expo Android prebuild validation passed."
+
+      - name: Upload diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-validation-logs
+          path: /tmp/*.log
+          if-no-files-found: warn
+          retention-days: 7
