@@ -109,6 +109,8 @@ class UltronWakeWordService : Service() {
         val buffer = ByteArray(bufferSize)
         var awakened = false
         var sessionStartedAt = 0L
+        var lastSpeechAt = 0L
+        val sessionText = StringBuilder()
         while (running && !Thread.currentThread().isInterrupted) {
           val count = recorder.read(buffer, 0, buffer.size)
           if (count <= 0) continue
@@ -134,22 +136,38 @@ class UltronWakeWordService : Service() {
               speakWakeReply()
             }
           } else {
+            val now = System.currentTimeMillis()
+            val partial = JSONObject(current.partialResult).optString("partial", "").trim()
+            if (partial.isNotEmpty()) lastSpeechAt = now
             if (finalized) {
               val spoken = JSONObject(current.result).optString("text", "").trim()
               if (spoken.isNotEmpty()) {
-                val command = spoken.replace(Regex("(?i)^(hey\\s+)?ultron[,. ]*"), "").trim()
-                if (command.isNotEmpty()) {
-                  broadcast(ACTION_COMMAND, command)
-                  sessionStartedAt = System.currentTimeMillis()
-                  updateNotification("ULTRON konuşma oturumu açık. Devam edebilirsin.")
-                  broadcast(ACTION_STATUS, "Komut alındı; konuşma oturumu açık.")
-                }
+                sessionText.append(' ').append(spoken)
+                lastSpeechAt = now
               }
               current.reset()
             }
-            if (System.currentTimeMillis() - sessionStartedAt > SESSION_TIMEOUT_MS) {
+            // Vosk finalizes a phrase after detecting silence. Keep collecting
+            // short finalized chunks, then submit the complete turn after 1.5s
+            // of silence instead of sending fragments while the user is speaking.
+            if (sessionText.isNotEmpty() && partial.isEmpty() && lastSpeechAt > 0L && now - lastSpeechAt >= 1500L) {
+              val command = sessionText.toString().trim()
+              sessionText.clear()
+              if (command.isNotEmpty()) broadcast(ACTION_COMMAND, command)
               awakened = false
               sessionStartedAt = 0L
+              lastSpeechAt = 0L
+              current.reset()
+              updateNotification("“Hey, ULTRON” uyandırma kelimesi bekleniyor.")
+              broadcast(ACTION_STATUS, "Konuşma tamamlandı; yanıt hazırlanıyor.")
+            }
+            if (awakened && System.currentTimeMillis() - sessionStartedAt > SESSION_TIMEOUT_MS) {
+              val command = sessionText.toString().trim()
+              sessionText.clear()
+              if (command.isNotEmpty()) broadcast(ACTION_COMMAND, command)
+              awakened = false
+              sessionStartedAt = 0L
+              lastSpeechAt = 0L
               current.reset()
               updateNotification("“Hey, ULTRON” uyandırma kelimesi bekleniyor.")
               broadcast(ACTION_STATUS, "Konuşma oturumu sona erdi; uyandırma kelimesi bekleniyor.")
