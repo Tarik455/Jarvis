@@ -44,6 +44,7 @@ object UltronSpeechRuntime {
   @Volatile private var appContext: Context? = null
   @Volatile private var activeTrack: AudioTrack? = null
   @Volatile private var modelInstallAttempted = false
+  @Volatile private var activeUtteranceId: String? = null
   @Volatile private var speechGeneration = 0L
   private var activeJob: SpeechJob? = null
 
@@ -197,11 +198,13 @@ object UltronSpeechRuntime {
       finishActiveWithError(IllegalStateException("Yazgı kullanılamadı ve Android Türkçe ses motoru da başlatılamadı."))
       return
     }
+    val utteranceId = UUID.randomUUID().toString()
+    activeUtteranceId = utteranceId
     val result = engine?.speak(
       job.text,
       TextToSpeech.QUEUE_FLUSH,
       null,
-      UUID.randomUUID().toString()
+      utteranceId
     )
     if (result != TextToSpeech.SUCCESS) {
       finishActiveWithError(IllegalStateException("Yazgı kullanılamadı; Android ses yedeği konuşmayı başlatamadı."))
@@ -231,14 +234,29 @@ object UltronSpeechRuntime {
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
           override fun onStart(utteranceId: String?) {}
           override fun onDone(utteranceId: String?) {
-            mainHandler.post { finishActiveSuccessfully() }
+            mainHandler.post {
+              if (utteranceId != null && utteranceId == activeUtteranceId) {
+                activeUtteranceId = null
+                finishActiveSuccessfully()
+              }
+            }
           }
           @Deprecated("Deprecated in Java")
           override fun onError(utteranceId: String?) {
-            mainHandler.post { finishActiveWithError(IllegalStateException("Android Türkçe seslendirme başarısız oldu.")) }
+            mainHandler.post {
+              if (utteranceId != null && utteranceId == activeUtteranceId) {
+                activeUtteranceId = null
+                finishActiveWithError(IllegalStateException("Android Türkçe seslendirme başarısız oldu."))
+              }
+            }
           }
           override fun onError(utteranceId: String?, errorCode: Int) {
-            mainHandler.post { finishActiveWithError(IllegalStateException("Android Türkçe seslendirme hatası: $errorCode")) }
+            mainHandler.post {
+              if (utteranceId != null && utteranceId == activeUtteranceId) {
+                activeUtteranceId = null
+                finishActiveWithError(IllegalStateException("Android Türkçe seslendirme hatası: $errorCode"))
+              }
+            }
           }
         })
         initialized = true
@@ -249,6 +267,7 @@ object UltronSpeechRuntime {
 
   private fun finishActiveSuccessfully() {
     val job = activeJob ?: return
+    activeUtteranceId = null
     activeJob = null
     isSpeaking = false
     job.onComplete()
@@ -257,6 +276,7 @@ object UltronSpeechRuntime {
 
   private fun finishActiveWithError(error: Throwable) {
     val job = activeJob ?: return
+    activeUtteranceId = null
     activeJob = null
     isSpeaking = false
     job.onError(error)
@@ -271,6 +291,7 @@ object UltronSpeechRuntime {
       try { activeTrack?.pause(); activeTrack?.flush(); activeTrack?.stop() } catch (_: Exception) {}
       activeTrack = null
       engine?.stop()
+      activeUtteranceId = null
       activeJob = null
       isSpeaking = false
     }
@@ -284,6 +305,7 @@ object UltronSpeechRuntime {
       try { activeTrack?.stop() } catch (_: Exception) {}
       activeTrack = null
       activeJob = null
+      activeUtteranceId = null
       engine?.stop()
       engine?.shutdown()
       engine = null
