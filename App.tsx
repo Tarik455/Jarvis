@@ -138,7 +138,7 @@ function AppShell() {
     });
     const commandSub = UltronVoice.addListener('onRecognizedText', event => {
       const text = event.text?.trim();
-      if (text) { setTab('CHAT'); setVoiceStatus('Komut tanındı; yanıt hazırlanıyor.'); void UltronVoice.consumeWakeCommand().then(saved => sendVoiceTextRef.current(saved || text)); }
+      if (text) { setTab('CHAT'); setVoiceStatus('Komut tanındı; yanıt hazırlanıyor.'); void UltronVoice.consumeWakeCommand().then(saved => { if (saved.trim()) void sendVoiceTextRef.current(saved.trim()); }); }
     });
     const notificationSub = UltronVoice.addListener('onNotificationPosted', event => {
       const sender = event.title?.trim();
