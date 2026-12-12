@@ -13,6 +13,8 @@ import onnxruntime as ort
 from yazgi_tts import YazgiTTS
 import torch.nn.functional as F
 import yazgi_tts.codec as codec_ops
+import yazgi_tts.model as yazgi_model
+from yazgi_tts.text import _INDEX as TEXT_INDEX, SEP as TEXT_SEP
 
 OUT = Path("tts-onnx")
 OUT.mkdir(exist_ok=True)
@@ -188,6 +190,7 @@ export("codec_decoder", CodecDecoder(codec), (decoder_codes,),
        {"codec_codes":{2:"frames"},"audio_24khz":{1:"audio_samples"}})
 
 report["android_ready"] = len(report["exports"]) == 5
+(OUT/"text-frontend.json").write_text(json.dumps({"char_to_id": TEXT_INDEX, "separator_id": TEXT_SEP, "normalization": "NFC; Turkish I/İ mapping; lowercase; collapse whitespace"}, ensure_ascii=False, indent=2), encoding="utf-8")
 (OUT/"export-report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
 if not report["android_ready"]:
     raise SystemExit("Incomplete Yazgi ONNX pack")
