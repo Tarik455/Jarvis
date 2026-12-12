@@ -76,7 +76,10 @@ class UltronNotificationListenerService : NotificationListenerService() {
     // WhatsApp group notifications may expose both the group and the latest sender.
     // Keep only the stable group conversation name; never create one entry per member.
     val whatsappChatName = if (isWhatsAppGroup) {
-      conversationTitle.ifBlank { subText.takeIf { it.isNotBlank() && !it.equals(appLabel, true) }.orEmpty() }
+      canonicalWhatsAppGroupName(
+        conversationTitle.ifBlank { subText.takeIf { it.isNotBlank() && !it.equals(appLabel, true) }.orEmpty() }
+          .ifBlank { rawTitle }
+      )
     } else {
       rawTitle.ifBlank { title }
     }.trim()
@@ -124,12 +127,17 @@ class UltronNotificationListenerService : NotificationListenerService() {
         lastSpokenKey = key
         summaryScope.launch {
           val summary = try {
+            val groupMessages = if (isWhatsAppGroup) extractWhatsAppGroupMessages(extras) else emptyList()
+            val summaryText = if (groupMessages.isNotEmpty()) {
+              groupMessages.joinToString("\n") { "${it.first}: ${it.second}" }
+            } else text
             UltronGemmaRuntime.summarizeNotification(
               applicationContext,
               appLabel,
-              title.ifBlank { rawTitle },
-              text,
-              isCall
+              if (isWhatsAppGroup) whatsappChatName else title.ifBlank { rawTitle },
+              summaryText,
+              isCall,
+              isWhatsAppGroup
             )
           } catch (_: Exception) {
             "Yeni bir $appLabel bildirimi aldın. ULTRON şu anda özetini oluşturamıyor."
@@ -142,6 +150,28 @@ class UltronNotificationListenerService : NotificationListenerService() {
         }
       }
     }
+  }
+
+  private fun canonicalWhatsAppGroupName(value: String): String =
+    value.trim()
+      .replace(Regex("(?i)\\s*\\(\\d+\\s+mesaj\\).*?$"), "")
+      .replace(Regex("\\s*[:：]\\s*[~〜].*$"), "")
+      .trim()
+
+  private fun extractWhatsAppGroupMessages(extras: Bundle): List<Pair<String, String>> {
+    val bundles = extras.getParcelableArray("android.messages")
+      ?.mapNotNull { it as? Bundle }
+      .orEmpty()
+    return bundles.mapNotNull { bundle ->
+      val message = bundle.getCharSequence("text")?.toString()?.trim().orEmpty()
+      if (message.isBlank()) return@mapNotNull null
+      val person = bundle.getParcelable("sender_person") as? android.app.Person
+      val sender = person?.name?.toString()?.trim()
+        .orEmpty()
+        .ifBlank { bundle.getCharSequence("sender")?.toString()?.trim().orEmpty() }
+        .ifBlank { "Bir grup üyesi" }
+      sender to message
+    }.takeLast(8)
   }
 
   private fun matchesSelectedChat(candidates: List<String>, selected: Set<String>): Boolean {
