@@ -140,7 +140,7 @@ class CodecDecoder(torch.nn.Module):
         weights[-1] = 1.0
         self.register_buffer("irfft_weights", weights)
         self.register_buffer("window", torch.hann_window(n_fft))
-        self.register_buffer("overlap_kernel", torch.diag(torch.hann_window(n_fft)).unsqueeze(1))
+        self.register_buffer("overlap_kernel", torch.eye(n_fft).unsqueeze(1))
 
     def forward(self, codes):
         z = self.quantizer.decode(codes)
