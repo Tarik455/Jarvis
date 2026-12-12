@@ -279,9 +279,43 @@ export("predictor_decode_kv", pred, (px1,ppos1,pmask1,ppk,ppv),
 
 # Decoder consumes all 16 residual-FSQ codebooks and produces 24 kHz mono PCM.
 decoder_codes = torch.randint(0, codec.cfg.codebook_size, (1,16,8), dtype=torch.long)
-export("codec_decoder", CodecDecoder(codec), (decoder_codes,),
+codec_wrapper = CodecDecoder(codec)
+export("codec_decoder", codec_wrapper, (decoder_codes,),
        ["codec_codes"],["audio_24khz"],
        {"codec_codes":{2:"frames"},"audio_24khz":{1:"audio_samples"}})
+with torch.no_grad():
+    reference_audio = codec.decode(decoder_codes)
+    exported_audio = codec_wrapper(decoder_codes)
+    codec_error = float((reference_audio - exported_audio).abs().max())
+    if not np.isfinite(codec_error) or codec_error > 2e-3:
+        raise RuntimeError(f"Codec decoder reference parity failed: max_abs_error={codec_error}")
+report["codec_reference_max_abs_error"] = codec_error
+
+# Compare the explicit-cache graph against the upstream Stack implementation,
+# both for initial prefill and one-token incremental decoding.
+with torch.no_grad():
+    reference_cache = [{} for _ in model.talker.blocks]
+    reference_hidden = model.talker(x0, pos0, mask=mask0, caches=reference_cache)
+    wrapper_hidden, _, wrapper_k, wrapper_v = talker(x0,pos0,mask0,empty_k,empty_v)
+    talker_prefill_error = float((reference_hidden - wrapper_hidden).abs().max())
+    next_reference = model.talker(x1,pos1,mask=mask1, caches=reference_cache)
+    next_wrapper, _, _, _ = talker(x1,pos1,mask1,wrapper_k,wrapper_v)
+    talker_step_error = float((next_reference - next_wrapper).abs().max())
+    if max(talker_prefill_error,talker_step_error) > 2e-3:
+        raise RuntimeError(f"Talker KV cache reference parity failed: prefill={talker_prefill_error}, step={talker_step_error}")
+report["talker_kv_reference_max_abs_error"] = {"prefill":talker_prefill_error,"step":talker_step_error}
+
+with torch.no_grad():
+    reference_pred_cache = [{} for _ in model.predictor.blocks]
+    reference_pred = model.predictor(px,ppos,mask=pmask,caches=reference_pred_cache)
+    wrapper_pred, _, wrapper_pk, wrapper_pv = pred(px,ppos,pmask,pk0,pv0)
+    pred_prefill_error = float((torch.stack([h(reference_pred) for h in model.heads],dim=1)-wrapper_pred).abs().max())
+    reference_pred_step = model.predictor(px1,ppos1,mask=pmask1,caches=reference_pred_cache)
+    wrapper_pred_step, _, _ = pred(px1,ppos1,pmask1,wrapper_pk,wrapper_pv)
+    pred_step_error = float((torch.stack([h(reference_pred_step) for h in model.heads],dim=1)-wrapper_pred_step).abs().max())
+    if max(pred_prefill_error,pred_step_error) > 2e-3:
+        raise RuntimeError(f"Predictor KV cache reference parity failed: prefill={pred_prefill_error}, step={pred_step_error}")
+report["predictor_kv_reference_max_abs_error"] = {"prefill":pred_prefill_error,"step":pred_step_error}
 
 report["android_ready"] = len(report["exports"]) == 11
 (OUT/"text-frontend.json").write_text(json.dumps({"char_to_id": TEXT_INDEX, "separator_id": TEXT_SEP, "normalization": "NFC; Turkish I/İ mapping; lowercase; collapse whitespace"}, ensure_ascii=False, indent=2), encoding="utf-8")
