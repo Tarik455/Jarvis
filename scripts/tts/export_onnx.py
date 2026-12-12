@@ -140,6 +140,7 @@ class CodecDecoder(torch.nn.Module):
         weights[-1] = 1.0
         self.register_buffer("irfft_weights", weights)
         self.register_buffer("window", torch.hann_window(n_fft))
+        self.register_buffer("overlap_kernel", torch.diag(torch.hann_window(n_fft)).unsqueeze(1))
 
     def forward(self, codes):
         z = self.quantizer.decode(codes)
@@ -156,8 +157,7 @@ class CodecDecoder(torch.nn.Module):
         frames_t = frames_t * self.window[None, :, None]
         frames = frames_t.shape[2]
         # ConvTranspose1d performs overlap-add without ONNX Col2Im.
-        diagonal = torch.diag(self.window).unsqueeze(1)
-        y = F.conv_transpose1d(frames_t, diagonal, stride=self.hop)[:, 0]
+        y = F.conv_transpose1d(frames_t, self.overlap_kernel, stride=self.hop)[:, 0]
         ones = torch.ones((frames_t.shape[0], 1, frames), dtype=frames_t.dtype, device=frames_t.device)
         env = F.conv_transpose1d(ones, self.window.square().view(1, 1, -1), stride=self.hop)[:, 0]
         pad = (self.n_fft - self.hop) // 2
