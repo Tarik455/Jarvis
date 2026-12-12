@@ -60,7 +60,7 @@ class UltronCallAccessibilityService : AccessibilityService() {
 
     sendBroadcast(
       Intent(UltronNotificationListenerService.ACTION_INCOMING_CALL)
-        .setPackage(packageName = this.packageName)
+        .setPackage(this.packageName)
         .putExtra("title", caller)
         .putExtra("text", screenText.take(240))
         .putExtra("hasAnswerAction", hasAnswer)
@@ -94,7 +94,7 @@ class UltronCallAccessibilityService : AccessibilityService() {
 
   private fun clickCallAction(action: String): Boolean {
     val root = rootInActiveWindow ?: return false
-    var node = findActionNode(root, action) ?: return false
+    var node: AccessibilityNodeInfo? = findActionNode(root, action) ?: return false
     while (node != null) {
       if (node.isClickable) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
       node = node.parent
