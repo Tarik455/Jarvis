@@ -160,6 +160,7 @@ function AppShell() {
       setLastNotificationText(sender ? `${sender} · ${event.app}` : event.app || 'Yeni bildirim');
       if (event.packageName === 'com.whatsapp' || event.packageName === 'com.whatsapp.w4b') {
         UltronVoice.getWhatsAppChatCandidates().then(setWhatsAppChatCandidates).catch(() => {});
+        UltronVoice.getSelectedWhatsAppChats().then(setSelectedWhatsAppChats).catch(() => {});
       }
       if (event.packageName === 'com.instagram.android') {
         UltronVoice.getInstagramDmCandidates().then(setInstagramDmCandidates).catch(() => {});
