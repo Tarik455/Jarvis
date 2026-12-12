@@ -64,7 +64,7 @@ object UltronSpeechRuntime {
     activeJob = job
     isSpeaking = true
     val profile = job.context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-      .getString(PROFILE_PREF, "ANDROID_MALE")
+      .getString(PROFILE_PREF, "YAZGI")
     if (profile == "YAZGI") {
       worker.execute {
         try {
