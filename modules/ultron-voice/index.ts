@@ -32,6 +32,7 @@ export const UltronVoice = {
   getNotificationReadAloud: (): Promise<boolean> => NativeVoice.getNotificationReadAloud(),
   performCallNotificationAction: (action: 'accept' | 'reject'): Promise<boolean> => NativeVoice.performCallNotificationAction(action),
   placeCall: (phone: string): Promise<boolean> => NativeVoice.placeCall(phone),
+  openCallAccessibilitySettings: (): Promise<boolean> => NativeVoice.openCallAccessibilitySettings(),
   getInstagramDmCandidates: (): Promise<string[]> => NativeVoice.getInstagramDmCandidates(),
   getSelectedInstagramDms: (): Promise<string[]> => NativeVoice.getSelectedInstagramDms(),
   setSelectedInstagramDms: (chats: string[]): Promise<boolean> => NativeVoice.setSelectedInstagramDms(chats),
