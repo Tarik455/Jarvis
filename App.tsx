@@ -162,7 +162,13 @@ function AppShell() {
     });
     const dictationStatusSub = UltronVoice.addListener('onDictationStatus', event => {
       if (event.status === 'listening') setDictating(true);
-      if (event.status === 'stopped' || event.status === 'error') setDictating(false);
+      if (event.status === 'stopped') setDictating(false);
+      if (event.status === 'error') {
+        setDictating(false);
+        setVoiceStatus(typeof event.code === 'number'
+          ? `Ses tanıma tamamlanamadı (Android hata kodu: ${event.code}). Tekrar deneyebilirsin.`
+          : 'Ses tanıma tamamlanamadı. Tekrar deneyebilirsin.');
+      }
     });
     const statusSub = UltronVoice.addListener('onVoiceStatus', event => {
       setVoiceStatus(event.status);
