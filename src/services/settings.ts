@@ -8,14 +8,15 @@ export type UltronSettings = {
   voiceProfile: 'ANDROID_MALE' | 'YAZGI';
 };
 
-const KEY = 'ultron.settings.v2';
+const KEY = 'ultron.settings.v3';
+const PREVIOUS_KEY = 'ultron.settings.v2';
 const LEGACY_KEY = 'ultron.settings.v1';
 export const DEFAULT_SETTINGS: UltronSettings = {
   voiceEnabled: false,
   visualMode: 'FACE',
   introEnabled: true,
   voiceIdentifier: undefined,
-  voiceProfile: 'ANDROID_MALE',
+  voiceProfile: 'YAZGI',
 };
 
 export async function readSettings(): Promise<UltronSettings> {
@@ -23,7 +24,8 @@ export async function readSettings(): Promise<UltronSettings> {
     let raw = await AsyncStorage.getItem(KEY);
     let migrated = false;
     if (!raw) {
-      raw = await AsyncStorage.getItem(LEGACY_KEY);
+      raw = await AsyncStorage.getItem(PREVIOUS_KEY);
+      if (!raw) raw = await AsyncStorage.getItem(LEGACY_KEY);
       migrated = !!raw;
     }
     if (!raw) return DEFAULT_SETTINGS;
@@ -34,7 +36,7 @@ export async function readSettings(): Promise<UltronSettings> {
       visualMode: parsed.visualMode === 'CORE' ? 'CORE' : 'FACE',
       introEnabled: typeof parsed.introEnabled === 'boolean' ? parsed.introEnabled : DEFAULT_SETTINGS.introEnabled,
       voiceIdentifier: typeof parsed.voiceIdentifier === 'string' ? parsed.voiceIdentifier : undefined,
-      voiceProfile: parsed.voiceProfile === 'YAZGI' ? 'YAZGI' : 'ANDROID_MALE',
+      voiceProfile: migrated ? 'YAZGI' : parsed.voiceProfile === 'ANDROID_MALE' ? 'ANDROID_MALE' : 'YAZGI',
     };
     if (migrated) await AsyncStorage.setItem(KEY, JSON.stringify(settings));
     return settings;
