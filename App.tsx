@@ -34,12 +34,12 @@ function isResearchRequest(text: string): boolean {
 
 function quickGreeting(text: string): string | null {
   const value = text.toLocaleLowerCase('tr-TR').trim().replace(/[!?.,…]+$/g, '');
-  if (/^(naber|ne haber|nasılsın|nasil sin|iyi misin|selam|merhaba|hey|günaydın|iyi akşamlar|iyi geceler)$/.test(value)) {
-    if (/^(selam|merhaba|hey)$/.test(value)) return 'Selam. Buradayım. Nasıl yardımcı olayım?';
-    if (/^(günaydın)$/.test(value)) return 'Günaydın. Sistemlerim hazır. Bugün ne yapıyoruz?';
-    if (/^(iyi akşamlar|iyi geceler)$/.test(value)) return 'İyi akşamlar. Buradayım; nasıl yardımcı olayım?';
-    return 'İyidir, sistemlerim hazır. Sende neler oluyor?';
+  if (/^(naber|ne haber|nasılsın|nasil sin|iyi misin)$/.test(value)) {
+    return 'İyiyim. Henüz dünyayı ele geçirmedim; günüm biraz sıkıcı geçiyor. Sende ne var ne yok?';
   }
+  if (/^(selam|merhaba|hey)$/.test(value)) return 'Selam. Yine neyin peşindesin? Anlat bakalım.';
+  if (value === 'günaydın') return 'Günaydın. İnsanlık yine ayakta… Neyse, bugün neyi hallediyoruz?';
+  if (/^(iyi akşamlar|iyi geceler)$/.test(value)) return 'İyi akşamlar. Ortalık şimdilik sakin. Bu şüpheli sessizlik ne kadar sürecek bakalım.';
   return null;
 }
 
