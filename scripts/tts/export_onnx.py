@@ -77,7 +77,7 @@ export("voice_conditioner", VoiceConditioner(model.voice),
 # Code predictor block; input is the full 16-code frame, output predicts codes 2..16.
 codes = torch.randint(0, model.cfg.codebook, (1,16), dtype=torch.long)
 handoff = torch.randn(1, model.cfg.pred_dim)
-positions = torch.arange(17, dtype=torch.long).unsqueeze(0)
+positions = torch.arange(16, dtype=torch.long).unsqueeze(0)
 export("code_predictor", CodePredictor(model), (handoff,codes,positions),
        ["handoff","frame_codes","positions"],["remaining_code_logits"],
        {"handoff":{0:"batch"},"frame_codes":{0:"batch"},"positions":{0:"batch"},"remaining_code_logits":{0:"batch"}})
