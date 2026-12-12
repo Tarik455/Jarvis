@@ -396,8 +396,6 @@ class UltronVoiceModule : Module() {
       }.start()
     }
 
-    // Yazgı profili saklanabilir; ancak bu sürümde ses motoru tarafından çağrılmaz.
-    // Böylece ileride geri açmak için model/ONNX entegrasyonu korunur.
     AsyncFunction("setVoiceProfile") { profile: String ->
       require(profile == "ANDROID_MALE" || profile == "YAZGI") { "Desteklenmeyen ses profili." }
       val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
@@ -409,7 +407,7 @@ class UltronVoiceModule : Module() {
     AsyncFunction("getVoiceProfile") {
       val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction "ANDROID_MALE"
       context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
-        .getString("ultron_voice_profile", "ANDROID_MALE") ?: "ANDROID_MALE"
+        .getString("ultron_voice_profile", "YAZGI") ?: "YAZGI"
     }
 
     AsyncFunction("setNotificationVoiceIdentifier") { identifier: String ->
