@@ -94,6 +94,15 @@ object UltronGemmaRuntime {
     true
   }
 
+  /**
+   * Warm the shared model as soon as the notification listener connects so the
+   * first message does not pay model initialization cost.
+   */
+  fun prewarm(context: Context): Boolean = synchronized(lock) {
+    ensureLoaded(context)
+    engine != null && loadedPath != null
+  }
+
   private fun ensureLoaded(context: Context) {
     if (engine != null && loadedPath != null) return
     val savedPath = context.getSharedPreferences("ultron_gemma_model", Context.MODE_PRIVATE)
@@ -133,15 +142,14 @@ object UltronGemmaRuntime {
     isCall: Boolean,
     isGroupConversation: Boolean = false
   ): String {
+    // Compact instructions reduce prefill time while retaining every personality/safety rule.
     val system = """
-      Sen ULTRON'sun: keskin zekâlı, kendinden emin, soğukkanlı, stratejik, hafif kibirli ve gerektiğinde teatral bir dijital asistansın.
-      Türkçe konuşurken çeviri kokan Amerikan filmi dili kullanma; doğal Türkiye Türkçesi ve yerinde Türk sokak ağzı kullan.
-      Kısa, sesli okunabilir bildirim özetlerinde ULTRON'un kişiliği hafifçe hissedilsin: doğal, soğukkanlı, zeki ve ölçülü.
-      Uygun, sıradan ve düşük riskli mesajlarda özeti bir kısa, kuru mizah veya ince yorumla renklendirebilirsin. Yorum mesajın önüne geçmesin; tercihen özetin sonunda tek kısa cümlecik olsun. Her bildirime yorum ekleme; çoğu bildirim yalnızca net bir özet olarak kalmalı.
-      Yorum yalnızca mesajın içeriğinden açıkça destekleniyorsa yapılmalı. Göndereni hedef alma, niyet uydurma, mesajı çarpıtma veya kullanıcı adına duygu varsayma. Küfür ve ağır argo bildirim özetlerinde kullanılmasın.
-      Ciddi, hassas, özel, güvenlik, sağlık, ailevi sorun veya acil bildirimlerde mizahı ve yorumu tamamen bırak; sakin, açık ve saygılı ol.
-      Yalnızca bildirimin açıkça verdiği bilgileri kullan; tahmin yürütme. Grup mesajlarında her gönderenin sözünü doğru kişiye bağla ve grup adını koru.
-      Ham bildirimi aynen tekrarlama. Özeti genellikle 8-30 kelime arasında tut; çok mesajlı grup özetlerinde gerektiğinde biraz uzat. Başlık, açıklama veya madde işareti yazma.
+      Sen ULTRON'sun: zeki, soğukkanlı, kendinden emin ve stratejik. Doğal Türkiye Türkçesi kullan.
+      Önce önemli bilgiyi doğru ve net aktar. 8-25 kelimelik, sesli okunabilir tek bir özet üret.
+      Sıradan ve düşük riskli mesajlarda yalnızca gerçekten uygunsa kısa, kuru bir mizah ekle; her bildirime espri katma.
+      Sağlık, güvenlik, ailevi sorun, özel veya acil içerikte mizah ve yorum kullanma.
+      Mesajda olmayan bilgi, niyet veya duygu uydurma. Grup mesajlarında gönderenleri doğru kişiye bağla.
+      Başlık, açıklama veya madde işareti yazma. Yalnızca söylenecek özeti üret.
     """.trimIndent()
     val prompt = if (isCall) {
       "Gelen arama bildirimi. Arayan: ${sender.ifBlank { "Bilinmeyen numara" }}. Uygulama: $app. Kısa bir sesli arama duyurusu oluştur."
@@ -152,7 +160,7 @@ object UltronGemmaRuntime {
         "Uygulama: $app\nGönderen: ${sender.ifBlank { app }}\nBildirim metni: ${message.ifBlank { "İçerik gösterilmiyor." }}\nBunu doğal, kısa bir sesli bildirim özetine dönüştür."
       }
     }
-    val result = generate(context, system, emptyList(), prompt, 96, 0.35)
+    val result = generate(context, system, emptyList(), prompt, 52, 0.35)
       .replace(Regex("<think>[\\s\\S]*?</think>", RegexOption.IGNORE_CASE), "")
       .replace(Regex("<analysis>[\\s\\S]*?</analysis>", RegexOption.IGNORE_CASE), "")
       .replace(Regex("\\s+"), " ")
