@@ -183,9 +183,9 @@ function AppShell() {
       if (recognized && pendingCallDecisionRef.current) {
         pendingCallDecisionRef.current = false;
         const answer = recognized.toLocaleLowerCase('tr-TR').replace(/[.!?…]+$/g, '');
-        const action = /\\b(evet|aç|ac|cevapla|yanıtla|yanitla|kabul et)\\b/.test(answer)
+        const action = /\b(evet|aç|ac|cevapla|yanıtla|yanitla|kabul et)\b/.test(answer)
           ? 'accept'
-          : /\\b(hayır|hayir|reddet|kapat|istemiyorum)\\b/.test(answer) ? 'reject' : null;
+          : /\b(hayır|hayir|reddet|kapat|istemiyorum)\b/.test(answer) ? 'reject' : null;
         if (action) {
           void UltronVoice.performCallNotificationAction(action).then(handled =>
             UltronVoice.speak(handled
