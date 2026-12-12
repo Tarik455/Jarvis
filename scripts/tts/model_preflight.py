@@ -11,6 +11,7 @@ import os
 import platform
 import sys
 import traceback
+import inspect
 from pathlib import Path
 
 OUT = Path(os.environ.get("TTS_PREFLIGHT_OUT", "tts-preflight"))
@@ -59,20 +60,52 @@ def run_yazgi():
                       voice="male-02")
         audio_info = save_audio(wav, RATE, OUT / "yazgi-male-02-reference.wav")
         model_candidates = {}
+        source_inventory = {}
         for attr in dir(tts):
+            if attr.startswith("__"):
+                continue
             try:
                 value = getattr(tts, attr)
             except Exception:
                 continue
             if isinstance(value, torch.nn.Module):
+                cls = type(value)
+                try:
+                    forward_signature = str(inspect.signature(value.forward))
+                except Exception:
+                    forward_signature = "unavailable"
+                try:
+                    class_source = inspect.getsource(cls)
+                except Exception:
+                    class_source = "source unavailable"
                 model_candidates[attr] = {
-                    "class": type(value).__name__,
+                    "class": cls.__name__,
+                    "module": cls.__module__,
+                    "forward_signature": forward_signature,
+                    "class_source": class_source,
                     "modules": torch_module_inventory(value),
+                    "state_dict": {
+                        key: {"shape": list(tensor.shape), "dtype": str(tensor.dtype)}
+                        for key, tensor in value.state_dict().items()
+                    },
+                }
+            elif callable(value) and not attr.startswith("_"):
+                try:
+                    signature = str(inspect.signature(value))
+                except Exception:
+                    signature = "unavailable"
+                source_inventory[attr] = {
+                    "callable": True,
+                    "signature": signature,
+                    "module": getattr(value, "__module__", None),
                 }
         entry.update({"status": "ok", "voice": "male-02",
                       "audio": audio_info, "sample_rate": int(RATE),
                       "torch_version": torch.__version__,
                       "torch_threads": torch.get_num_threads(),
+                      "tts_class": type(tts).__name__,
+                      "tts_source": inspect.getsource(type(tts)),
+                      "callables": source_inventory,
                       "model_modules": model_candidates})
     except Exception as exc:
         entry.update({"status": "failed", "error": repr(exc),
