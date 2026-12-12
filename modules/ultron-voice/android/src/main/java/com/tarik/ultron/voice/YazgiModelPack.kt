@@ -20,6 +20,9 @@ object YazgiModelPack {
     "frame_embedding.onnx",
     "codec_decoder.onnx",
     "male-02-reference.npz",
+    "male-02-reference-codes.i64",
+    "male-02-reference.json",
+    "model-config.json",
     "text-frontend.json",
     "export-report.json",
     "android-manifest.json"
