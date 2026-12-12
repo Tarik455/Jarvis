@@ -124,8 +124,7 @@ object UltronSpeechRuntime {
   private fun configureTurkishMaleVoice(context: Context, tts: TextToSpeech) {
     val installedOfflineTurkish = (tts.voices ?: emptySet()).filter { voice ->
       voice.locale.language.equals("tr", ignoreCase = true) &&
-        !voice.isNetworkConnectionRequired &&
-        !voice.isNotInstalled
+        !voice.isNetworkConnectionRequired
     }
     val savedIdentifier = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
       .getString(VOICE_PREF, null)
