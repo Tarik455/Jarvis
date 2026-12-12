@@ -1,4 +1,4 @@
-name: TTS model preflight (Freya + Yazgı)
+name: Yazgı TTS model preflight
 
 on:
   workflow_dispatch:
@@ -30,12 +30,6 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install numpy soundfile onnx onnxruntime huggingface_hub
-
-      - name: Install FreyaTTS-small
-        run: |
-          git clone --depth 1 https://github.com/freyavoiceai/FreyaTTS.git /tmp/FreyaTTS
-          python -m pip install -r /tmp/FreyaTTS/requirements.txt
-          python -m pip install /tmp/FreyaTTS
 
       - name: Install Yazgı TTS
         run: |
