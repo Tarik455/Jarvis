@@ -6,7 +6,6 @@ models and does not create placeholder ONNX files.
 """
 from __future__ import annotations
 
-import importlib
 import json
 import os
 import platform
@@ -49,35 +48,6 @@ def save_audio(audio, sample_rate, path):
             "seconds": round(array.size / int(sample_rate), 3)}
 
 
-def run_freya():
-    entry = {"status": "starting"}
-    try:
-        from freyatts import FreyaTTS
-        import torch
-        device = "cpu"
-        tts = FreyaTTS.from_pretrained("freyavoice/freya-tts", device=device)
-        wav = tts.synthesize("Merhaba. Ben ULTRON. Size nasıl yardımcı olabilirim?")
-        audio_info = save_audio(wav, 48000, OUT / "freya-reference.wav")
-        model_candidates = {}
-        for attr in dir(tts):
-            try:
-                value = getattr(tts, attr)
-            except Exception:
-                continue
-            if isinstance(value, torch.nn.Module):
-                model_candidates[attr] = {
-                    "class": type(value).__name__,
-                    "modules": torch_module_inventory(value),
-                }
-        entry.update({"status": "ok", "device": device, "audio": audio_info,
-                      "torch_version": torch.__version__,
-                      "model_modules": model_candidates})
-    except Exception as exc:
-        entry.update({"status": "failed", "error": repr(exc),
-                      "traceback": traceback.format_exc()})
-    REPORT["models"]["freya"] = entry
-
-
 def run_yazgi():
     entry = {"status": "starting"}
     try:
@@ -108,7 +78,6 @@ def run_yazgi():
     REPORT["models"]["yazgi"] = entry
 
 
-run_freya()
 run_yazgi()
 (OUT / "preflight-report.json").write_text(
     json.dumps(REPORT, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -116,4 +85,4 @@ run_yazgi()
 print(json.dumps({name: data.get("status") for name, data in REPORT["models"].items()},
                  ensure_ascii=False))
 if not all(data.get("status") == "ok" for data in REPORT["models"].values()):
-    raise SystemExit("One or more upstream reference inference checks failed; see report.")
+    raise SystemExit("Yazgı upstream reference inference failed; see report.")
