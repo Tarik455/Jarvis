@@ -53,7 +53,7 @@ object YazgiModelPack {
       ZipInputStream(input.buffered()).use { zip ->
         var entry = zip.nextEntry
         while (entry != null) {
-          val name = entry.name.replace('\\\\', '/')
+          val name = entry.name.replace('\\', '/')
           if (name.startsWith("/") || name.split('/').any { it == ".." }) {
             throw IllegalStateException("Yazgı arşivinde güvenli olmayan dosya yolu bulundu.")
           }
@@ -62,7 +62,9 @@ object YazgiModelPack {
           } else {
             val output = File(staging, name)
             val canonicalRoot = staging.canonicalFile
-            if (!output.canonicalFile.toPath().startsWith(canonicalRoot.toPath())) {
+            val canonicalOutput = output.canonicalFile
+            if (canonicalOutput != canonicalRoot &&
+              !canonicalOutput.path.startsWith(canonicalRoot.path + File.separator)) {
               throw IllegalStateException("Yazgı arşivi uygulama klasörünün dışına çıkmaya çalıştı.")
             }
             output.parentFile?.mkdirs()
