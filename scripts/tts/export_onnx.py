@@ -105,10 +105,11 @@ class CodecDecoder(torch.nn.Module):
         frames_t = (torch.matmul(self.cos_basis, real) - torch.matmul(self.sin_basis, imag)) / self.n_fft
         frames_t = frames_t * self.window[None, :, None]
         frames = frames_t.shape[2]
-        length = (frames - 1) * self.hop + self.n_fft
-        y = F.fold(frames_t, (1, length), (1, self.n_fft), stride=(1, self.hop))[:, 0, 0]
-        window_sq = self.window.square()[None, :, None].expand(1, -1, frames)
-        env = F.fold(window_sq, (1, length), (1, self.n_fft), stride=(1, self.hop))[:, 0, 0]
+        # ConvTranspose1d performs overlap-add without ONNX Col2Im.
+        diagonal = torch.diag(self.window).unsqueeze(1)
+        y = F.conv_transpose1d(frames_t, diagonal, stride=self.hop)[:, 0]
+        ones = torch.ones((frames_t.shape[0], 1, frames), dtype=frames_t.dtype, device=frames_t.device)
+        env = F.conv_transpose1d(ones, self.window.square().view(1, 1, -1), stride=self.hop)[:, 0]
         pad = (self.n_fft - self.hop) // 2
         return (y / env.clamp_min(1e-8))[:, pad:pad + frames * self.hop]
 
