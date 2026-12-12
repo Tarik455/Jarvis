@@ -121,7 +121,7 @@ object UltronGemmaRuntime {
       maxOutputToken = maxOutputTokens
     )
     activeEngine.createConversation(config).use { conversation ->
-      conversation.sendMessage(finalPrompt).text.trim()
+      conversation.sendMessage(finalPrompt).toString().trim()
     }
   }
 
