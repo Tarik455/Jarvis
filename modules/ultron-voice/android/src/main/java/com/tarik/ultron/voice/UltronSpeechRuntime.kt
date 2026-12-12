@@ -35,7 +35,7 @@ object UltronSpeechRuntime {
   @Volatile private var yazgiFailedForSession = false
   private var activeJob: SpeechJob? = null
   @Volatile private var activeTrack: AudioTrack? = null
-  @Volatile private var cancelCurrentJob = false
+  @Volatile private var speechGeneration = 0L
 
   fun speak(
     context: Context,
@@ -115,13 +115,14 @@ object UltronSpeechRuntime {
     if (context != null && !yazgiFailedForSession && YazgiModelPack.isInstalled(context)) {
       val job = queue.removeFirst()
       activeJob = job
-      cancelCurrentJob = false
+      val generation = speechGeneration
       isSpeaking = true
       Thread {
         try {
           val pcm = YazgiOnnxRuntime.get(context).synthesize(job.text)
-          playPcm(pcm)
+          playPcm(pcm, generation)
           mainHandler.post {
+            if (generation != speechGeneration) return@post
             activeTrack = null
             activeJob?.onComplete()
             activeJob = null
@@ -129,10 +130,11 @@ object UltronSpeechRuntime {
           }
         } catch (error: Throwable) {
           mainHandler.post {
+            if (generation != speechGeneration) return@post
             activeTrack?.let { try { it.pause(); it.flush(); it.stop(); it.release() } catch (_: Exception) {} }
             activeTrack = null
             activeJob = null
-            if (!cancelCurrentJob) {
+            if (generation == speechGeneration) {
               yazgiFailedForSession = true
               queue.addFirst(job)
               ensureEngine(context)
@@ -163,7 +165,7 @@ object UltronSpeechRuntime {
     }
   }
 
-  private fun playPcm(samples: FloatArray) {
+  private fun playPcm(samples: FloatArray, generation: Long) {
     require(samples.isNotEmpty()) { "Yazgı boş ses verisi üretti." }
     val minimum = AudioTrack.getMinBufferSize(
       24000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT
@@ -188,17 +190,17 @@ object UltronSpeechRuntime {
       var offset = 0
       while (offset < samples.size) {
         val written = track.write(samples, offset, samples.size - offset, AudioTrack.WRITE_BLOCKING)
-        if (cancelCurrentJob) throw InterruptedException("Yazgı seslendirmesi durduruldu.")
+        if (generation != speechGeneration) throw InterruptedException("Yazgı seslendirmesi durduruldu.")
         if (written < 0) throw IllegalStateException("Yazgı ses çıkışı başarısız: $written")
         if (written == 0) continue
         offset += written
       }
       // AudioTrack streaming writes only enqueue samples. Wait until the hardware
       // playback head consumes them; stopping immediately can truncate the tail.
-      while (!cancelCurrentJob && track.playbackHeadPosition.toLong() < samples.size.toLong()) {
+      while (generation == speechGeneration && track.playbackHeadPosition.toLong() < samples.size.toLong()) {
         Thread.sleep(10)
       }
-      if (cancelCurrentJob) throw InterruptedException("Yazgı seslendirmesi durduruldu.")
+      if (generation != speechGeneration) throw InterruptedException("Yazgı seslendirmesi durduruldu.")
       track.stop()
     } finally {
       track.release()
@@ -214,9 +216,9 @@ object UltronSpeechRuntime {
   fun stop() {
     mainHandler.post {
       queue.clear()
-      cancelCurrentJob = true
+      speechGeneration++
       YazgiOnnxRuntime.stopCurrent()
-      activeTrack?.let { try { it.pause(); it.flush(); it.stop(); it.release() } catch (_: Exception) {} }
+      activeTrack?.let { try { it.pause(); it.flush() } catch (_: Exception) {} }
       activeTrack = null
       engine?.stop()
       activeJob = null
@@ -227,7 +229,7 @@ object UltronSpeechRuntime {
   fun shutdown() {
     mainHandler.post {
       queue.clear()
-      cancelCurrentJob = true
+      speechGeneration++
       activeJob = null
       activeTrack?.let { try { it.stop(); it.release() } catch (_: Exception) {} }
       activeTrack = null
