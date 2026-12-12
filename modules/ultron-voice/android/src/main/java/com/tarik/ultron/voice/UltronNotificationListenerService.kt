@@ -70,22 +70,48 @@ class UltronNotificationListenerService : NotificationListenerService() {
     val isWhatsApp = sbn.packageName == "com.whatsapp" || sbn.packageName == "com.whatsapp.w4b"
     val isMessage = isMessageNotification(sbn)
     val isInstagramDm = isInstagram && isMessage
-    val chatNames = listOf(title, rawTitle, subText).filter { it.isNotBlank() }.distinct()
+    val isWhatsAppGroup = isWhatsApp && (
+      extras.getBoolean("android.isGroupConversation", false) || conversationTitle.isNotBlank()
+    )
+    // WhatsApp group notifications may expose both the group and the latest sender.
+    // Keep only the stable group conversation name; never create one entry per member.
+    val whatsappChatName = if (isWhatsAppGroup) {
+      conversationTitle.ifBlank { subText.takeIf { it.isNotBlank() && !it.equals(appLabel, true) }.orEmpty() }
+    } else {
+      rawTitle.ifBlank { title }
+    }.trim()
+    val chatNames = listOf(title, rawTitle, subText).filter {
+      it.isNotBlank() && !it.equals(appLabel, ignoreCase = true)
+    }.distinct()
 
     if (isInstagramDm) {
       val knownChats = prefs.getStringSet("instagram_dm_candidates", emptySet())?.toMutableSet() ?: mutableSetOf()
       knownChats.addAll(chatNames)
       prefs.edit().putStringSet("instagram_dm_candidates", knownChats).apply()
     }
-    if (isWhatsApp && isMessage) {
+    if (isWhatsApp && isMessage && whatsappChatName.isNotBlank()) {
       val knownChats = prefs.getStringSet("whatsapp_chat_candidates", emptySet())?.toMutableSet() ?: mutableSetOf()
-      knownChats.addAll(chatNames)
+      if (isWhatsAppGroup) {
+        val groupKey = normalizeChatName(whatsappChatName)
+        // Clean up old per-sender/group-title variants created by earlier versions.
+        knownChats.removeAll { candidate ->
+          val key = normalizeChatName(candidate)
+          key != groupKey && (
+            key == normalizeChatName(rawTitle) ||
+              key == normalizeChatName(subText) ||
+              key.startsWith("$groupKey ") ||
+              key.startsWith("$groupKey:")
+          )
+        }
+      }
+      knownChats.add(whatsappChatName)
       prefs.edit().putStringSet("whatsapp_chat_candidates", knownChats).apply()
     }
 
     val selectedChats = prefs.getStringSet("whatsapp_selected_chats", emptySet()) ?: emptySet()
     val selectedInstagramChats = prefs.getStringSet("instagram_selected_dms", emptySet()) ?: emptySet()
-    val isSelectedWhatsAppChat = isWhatsApp && isMessage && matchesSelectedChat(chatNames, selectedChats)
+    val isSelectedWhatsAppChat = isWhatsApp && isMessage &&
+      matchesSelectedChat(listOf(whatsappChatName), selectedChats)
     val isSelectedInstagramDm = isInstagramDm && matchesSelectedChat(chatNames, selectedInstagramChats)
     val isCall = sbn.notification.category == android.app.Notification.CATEGORY_CALL
     val allowedToSummarize = isSelectedInstagramDm || isSelectedWhatsAppChat || isCall
