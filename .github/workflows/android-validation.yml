@@ -21,7 +21,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -67,6 +67,31 @@ jobs:
         run: |
           set -o pipefail
           npx expo prebuild --platform android --no-install --non-interactive 2>&1 | tee /tmp/expo-prebuild.log
+
+      - name: Pin Kotlin compiler and KSP for native module compilation
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          build_file = Path("android/build.gradle")
+          content = build_file.read_text()
+          old = "classpath('org.jetbrains.kotlin:kotlin-gradle-plugin')"
+          pinned = "classpath('org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.0')"
+          if old in content:
+              content = content.replace(old, pinned, 1)
+          elif pinned not in content:
+              raise SystemExit("Kotlin Gradle plugin anchor not found")
+          expo_root = 'apply plugin: "expo-root-project"'
+          ksp_pin = 'ext.kspVersion = "2.3.15"'
+          if ksp_pin not in content:
+              if expo_root not in content:
+                  raise SystemExit("KSP pin anchor not found")
+              content = content.replace(expo_root, expo_root + chr(10)*2 + ksp_pin, 1)
+          build_file.write_text(content)
+          PY
+
+      - name: Compile Android release Kotlin sources (no APK)
+        working-directory: android
+        run: ./gradlew --no-daemon :app:compileReleaseKotlin
 
       - name: Verify Android project structure
         run: |
