@@ -97,6 +97,9 @@ function AppShell() {
   const [modelBusy, setModelBusy] = useState(false);
   const [modelProgress, setModelProgress] = useState(0);
   const [modelStatus, setModelStatus] = useState('Gemma 4 E2B henüz indirilmedi.');
+  const [yazgiInstalled, setYazgiInstalled] = useState(false);
+  const [yazgiBusy, setYazgiBusy] = useState(false);
+  const [yazgiStatus, setYazgiStatus] = useState('Yazgı male-02 ses paketi henüz kurulmadı.');
   const [voskInstalled, setVoskInstalled] = useState(false);
   const [voskBusy, setVoskBusy] = useState(false);
   const [wakeListening, setWakeListening] = useState(false);
@@ -135,6 +138,10 @@ function AppShell() {
 
   useEffect(() => {
     UltronVoice.isModelInstalled().then(setVoskInstalled).catch(() => {});
+    UltronVoice.isYazgiModelPackInstalled().then(installed => {
+      setYazgiInstalled(installed);
+      setYazgiStatus(installed ? 'Yazgı male-02 modeli cihazda kurulu ve doğrulanmış.' : 'Yazgı ses modeli bu uygulama sürümünde henüz kurulmadı.');
+    }).catch(() => {});
     const wakeSub = UltronVoice.addListener('onWakeWord', () => {
       setTab('CHAT');
       setVoiceStatus('ULTRON uyandı; komutunu söyleyebilirsin.');
@@ -411,6 +418,22 @@ function AppShell() {
       Alert.alert('Model indirilemedi', error instanceof Error ? error.message : 'Bağlantını kontrol edip yeniden dene.');
     } finally { setModelBusy(false); }
   };
+  const installYazgiPack = async () => {
+    if (yazgiBusy) return;
+    setYazgiBusy(true);
+    setYazgiStatus('Yazgı male-02 ONNX ses paketi kuruluyor ve SHA-256 ile doğrulanıyor…');
+    try {
+      const result = await UltronVoice.installYazgiModelPack();
+      const installed = await UltronVoice.isYazgiModelPackInstalled();
+      setYazgiInstalled(installed);
+      setYazgiStatus(installed ? result : 'Model paketi kuruldu ancak doğrulama tamamlanamadı.');
+      if (installed) Alert.alert('Yazgı hazır', 'Yazgı male-02 yerel ses modeli kuruldu. Seslendirme artık cihaz üzerinde ONNX ile yapılacak.');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Yazgı ses paketi kurulamadı.';
+      setYazgiStatus(message);
+      Alert.alert('Yazgı kurulamadı', message);
+    } finally { setYazgiBusy(false); }
+  };
   const activateModel = async () => {
     if (modelBusy) return;
     setModelBusy(true); setModelStatus('Model belleğe yükleniyor…');
@@ -661,14 +684,13 @@ function AppShell() {
           <View style={s.settingChoices}>{([['FACE','Robotik yüz'],['CORE','Enerji çekirdeği']] as const).map(([mode,label])=><Pressable key={mode} onPress={()=>setVisual(mode)} style={[s.settingChoice,visual===mode&&s.settingChoiceActive]}><Text style={[s.settingChoiceText,visual===mode&&s.settingChoiceTextActive]}>{label}</Text></Pressable>)}</View>
           <Action title="AÇILIŞ ANİMASYONU" sub={introEnabled?'Yaklaşık 2 saniyelik mekanik açılış açık':'Açılış animasyonu kapalı'} onPress={()=>setIntroEnabled(v=>!v)}/>
           <Text style={s.groupTitle}>ULTRON SES MOTORU</Text>
-          <View style={[s.settingChoice,s.settingChoiceActive]}>
-            <Text style={[s.settingChoiceText,s.settingChoiceTextActive]}>Yazgı TTS · male-02</Text>
-            <Text style={s.noteText2}>Erkek ses · yerel model entegrasyonu hazırlanıyor</Text>
-          </View>
           <View style={s.modeNote}>
-            <Text style={s.actionTitle}>YAZGI · MALE-02 HEDEFLENİYOR</Text>
-            <Text style={s.noteText2}>Freya bu sürümde devre dışı. Yazgı modeli doğrulanıp telefona kurulana kadar Android'in yerel Türkçe TTS motoru geçici yedek olarak kullanılır.</Text>
+            <Text style={s.actionTitle}>YAZGI TTS · MALE-02</Text>
+            <Text style={s.noteText2}>{yazgiStatus}</Text>
+            <Text style={s.noteText2}>Yerel ONNX erkek ses modeli. Kurulduğunda internet gerekmeden çalışır; modelde sorun olursa Android Türkçe TTS yedek olarak devreye girer.</Text>
           </View>
+          {!yazgiInstalled && <Pressable style={s.primary} onPress={installYazgiPack} disabled={yazgiBusy}><Text style={s.primaryText}>{yazgiBusy ? 'YAZGI KURULUYOR…' : 'YAZGI MALE-02 MODELİNİ KUR'}</Text></Pressable>}
+          {yazgiInstalled && <View style={s.settingChoice}><Text style={[s.settingChoiceText,s.settingChoiceTextActive]}>YAZGI HAZIR · ONNX</Text></View>}
           <Action title="ULTRON SESLENDİRME" sub={voice?'Açık · yazılı yanıt + ses':'Kapalı · yalnızca yazılı yanıt'} onPress={toggleVoice}/>
           <Pressable style={s.primary} onPress={()=>speak('Sistemler çevrimiçi. Komutunu bekliyorum.')}><Text style={s.primaryText}>ULTRON SESİNİ DİNLE</Text></Pressable>
           <Text style={s.groupTitle}>YEREL YAPAY ZEKÂ · CİHAZ ÜZERİNDE</Text>
