@@ -76,6 +76,19 @@ class UltronWakeWordService : Service() {
     if (!paused) resetRecognizerRequested = true
   }
 
+  private fun isWakePhrase(raw: String): Boolean {
+    val normalized = raw
+      .lowercase(Locale("tr", "TR"))
+      .replace(Regex("[^a-z0-9\\s]"), " ")
+      .replace(Regex("\\s+"), " ")
+      .trim()
+    // The Turkish Vosk model may omit "hey" or approximate the final n
+    // in the English name. Keep the relaxed "ultra" match tied to "hey"
+    // to reduce accidental activations during ordinary conversation.
+    return Regex("(^|\\s)(hey\\s+)?ultron($|\\s)").containsMatchIn(normalized) ||
+      Regex("(^|\\s)hey\\s+ultra(n)?($|\\s)").containsMatchIn(normalized)
+  }
+
   private fun speakWakeReply() {
     speaking = true
     UltronSpeechRuntime.speak(
@@ -125,8 +138,13 @@ class UltronWakeWordService : Service() {
           }
           val finalized = current.acceptWaveForm(buffer, count)
           if (!awakened) {
-            val partial = JSONObject(current.partialResult).optString("partial", "").lowercase(Locale("tr", "TR"))
-            if (Regex("(^|\\s)(hey\\s+)?ultron($|\\s|[.!?,])").containsMatchIn(partial)) {
+            // Do not rely only on Vosk's partial hypothesis: short wake phrases
+            // are sometimes emitted only as a finalized result after silence.
+            val partial = JSONObject(current.partialResult).optString("partial", "")
+            val finalText = if (finalized) JSONObject(current.result).optString("text", "") else ""
+            val wakeDetected = isWakePhrase(partial) || isWakePhrase(finalText)
+            if (finalized) current.reset()
+            if (wakeDetected) {
               awakened = true
               sessionStartedAt = System.currentTimeMillis()
               current.reset()
