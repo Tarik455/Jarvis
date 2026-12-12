@@ -35,6 +35,7 @@ object UltronSpeechRuntime {
   @Volatile private var yazgiFailedForSession = false
   private var activeJob: SpeechJob? = null
   @Volatile private var activeTrack: AudioTrack? = null
+  @Volatile private var cancelCurrentJob = false
 
   fun speak(
     context: Context,
@@ -114,6 +115,7 @@ object UltronSpeechRuntime {
     if (context != null && !yazgiFailedForSession && YazgiModelPack.isInstalled(context)) {
       val job = queue.removeFirst()
       activeJob = job
+      cancelCurrentJob = false
       isSpeaking = true
       Thread {
         try {
@@ -127,12 +129,14 @@ object UltronSpeechRuntime {
           }
         } catch (error: Throwable) {
           mainHandler.post {
-            activeTrack?.let { try { it.stop(); it.release() } catch (_: Exception) {} }
+            activeTrack?.let { try { it.pause(); it.flush(); it.stop(); it.release() } catch (_: Exception) {} }
             activeTrack = null
             activeJob = null
-            yazgiFailedForSession = true
-            queue.addFirst(job)
-            ensureEngine(context)
+            if (!cancelCurrentJob) {
+              yazgiFailedForSession = true
+              queue.addFirst(job)
+              ensureEngine(context)
+            }
             startNext()
           }
         }
@@ -184,10 +188,17 @@ object UltronSpeechRuntime {
       var offset = 0
       while (offset < samples.size) {
         val written = track.write(samples, offset, samples.size - offset, AudioTrack.WRITE_BLOCKING)
+        if (cancelCurrentJob) throw InterruptedException("Yazgı seslendirmesi durduruldu.")
         if (written < 0) throw IllegalStateException("Yazgı ses çıkışı başarısız: $written")
         if (written == 0) continue
         offset += written
       }
+      // AudioTrack streaming writes only enqueue samples. Wait until the hardware
+      // playback head consumes them; stopping immediately can truncate the tail.
+      while (!cancelCurrentJob && track.playbackHeadPosition.toLong() < samples.size.toLong()) {
+        Thread.sleep(10)
+      }
+      if (cancelCurrentJob) throw InterruptedException("Yazgı seslendirmesi durduruldu.")
       track.stop()
     } finally {
       track.release()
@@ -203,6 +214,7 @@ object UltronSpeechRuntime {
   fun stop() {
     mainHandler.post {
       queue.clear()
+      cancelCurrentJob = true
       YazgiOnnxRuntime.stopCurrent()
       activeTrack?.let { try { it.pause(); it.flush(); it.stop(); it.release() } catch (_: Exception) {} }
       activeTrack = null
@@ -215,6 +227,7 @@ object UltronSpeechRuntime {
   fun shutdown() {
     mainHandler.post {
       queue.clear()
+      cancelCurrentJob = true
       activeJob = null
       activeTrack?.let { try { it.stop(); it.release() } catch (_: Exception) {} }
       activeTrack = null
