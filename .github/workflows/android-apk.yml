@@ -1,0 +1,111 @@
+name: Build ULTRON Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download latest verified Yazgı ONNX model pack
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RUN_ID=$(gh run list --workflow "Yazgı TTS model preflight" --branch gemma4-litertlm-integration --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
+            echo "No successful Yazgı model export is available. Refusing to build an APK with an incomplete voice engine."
+            exit 1
+          fi
+          mkdir -p /tmp/yazgi-artifact
+          gh run download "$RUN_ID" --name tts-preflight-report --dir /tmp/yazgi-artifact
+          PACK="/tmp/yazgi-artifact/tts-onnx/yazgi-android-model-pack.zip"
+          test -s "$PACK"
+          mkdir -p modules/ultron-voice/android/src/main/assets
+          cp "$PACK" modules/ultron-voice/android/src/main/assets/yazgi-android-model-pack.zip
+          echo "Verified Yazgı model pack attached to Android assets."
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # The llama.rn C++/NDK build is large. Free unrelated preinstalled SDKs
+      # before Gradle starts so the hosted runner does not run out of disk.
+      - name: Free runner disk space
+        run: |
+          echo "Disk before cleanup:"
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/local/lib/android/sdk/system-images /usr/local/lib/android/sdk/emulator
+          echo "Disk after cleanup:"
+          df -h /
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: TypeScript validation
+        run: npm run typecheck
+
+      - name: Generate PNG launcher icon from ULTRON artwork
+        run: npx --yes --package sharp-cli sharp -i assets/ultron-face.svg -o assets/ultron-face.png resize 1024 1024
+
+      - name: Generate native Android project
+        run: npx expo prebuild --platform android --no-install --non-interactive
+
+      - name: Pin Kotlin compiler and KSP for LiteRT-LM
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          build_file = Path("android/build.gradle")
+          content = build_file.read_text()
+          old_classpath = "classpath('org.jetbrains.kotlin:kotlin-gradle-plugin')"
+          pinned_classpath = "classpath('org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.0')"
+          if old_classpath in content:
+              content = content.replace(old_classpath, pinned_classpath, 1)
+          elif pinned_classpath not in content:
+              raise SystemExit("Could not find the Kotlin Gradle plugin classpath to pin")
+
+          expo_root = 'apply plugin: "expo-root-project"'
+          ksp_pin = 'ext.kspVersion = "2.3.15"'
+          if ksp_pin not in content:
+              if expo_root not in content:
+                  raise SystemExit("Could not find Expo root plugin anchor for KSP pin")
+              content = content.replace(expo_root, expo_root + chr(10) * 2 + "// KSP 2.3.15 supports Kotlin Gradle Plugin 2.4.x." + chr(10) + ksp_pin, 1)
+
+          build_file.write_text(content)
+          print("Pinned Kotlin Gradle Plugin 2.4.0 and KSP 2.3.15")
+          PY
+
+      # A standalone release variant embeds the Metro JS bundle in the APK.
+      # Debug variants expect a Metro development server and are not suitable
+      # for installing and launching independently.
+      - name: Build standalone release APK
+        working-directory: android
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Verify embedded JavaScript bundle and APK
+        run: |
+          test -f android/app/build/outputs/apk/release/app-release.apk
+          test -s android/app/build/outputs/apk/release/app-release.apk
+          echo "Standalone release APK created."
+
+      - name: Upload standalone APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ultron-mobile-standalone-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
