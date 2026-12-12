@@ -29,12 +29,9 @@ class VoiceConditioner(torch.nn.Module):
 class CodePredictor(torch.nn.Module):
     def __init__(self, model):
         super().__init__(); self.model=model
-    def forward(self, first_code, position):
-        # first_code: [B,16] code IDs for one generated frame.
-        cf = first_code
-        y = torch.cat([self.model.handoff.weight.new_zeros((cf.shape[0],1,self.model.cfg.pred_dim)),
-                       self.model._level_inputs(cf)], dim=1)
-        y[:,0] = self.model.handoff(torch.zeros(cf.shape[0], self.model.cfg.dim))
+    def forward(self, handoff, frame_codes, position):
+        # handoff: [B,256], frame_codes: [B,16], positions: [B,16]
+        y = torch.cat([handoff[:,None,:], self.model._level_inputs(frame_codes)], dim=1)
         hp = self.model.predictor(y, position)
         return torch.stack([head(hp[:,j+1]) for j,head in enumerate(self.model.heads)],dim=1)
 
@@ -78,10 +75,11 @@ export("voice_conditioner", VoiceConditioner(model.voice),
 
 # Code predictor block; input is the full 16-code frame, output predicts codes 2..16.
 codes = torch.randint(0, model.cfg.codebook, (1,16), dtype=torch.long)
+handoff = torch.randn(1, model.cfg.pred_dim)
 positions = torch.arange(16).expand(1,-1)
-export("code_predictor", CodePredictor(model), (codes,positions),
-       ["frame_codes","positions"],["remaining_code_logits"],
-       {"frame_codes":{0:"batch"},"positions":{0:"batch"},"remaining_code_logits":{0:"batch"}})
+export("code_predictor", CodePredictor(model), (handoff,codes,positions),
+       ["handoff","frame_codes","positions"],["remaining_code_logits"],
+       {"handoff":{0:"batch"},"frame_codes":{0:"batch"},"positions":{0:"batch"},"remaining_code_logits":{0:"batch"}})
 
 # Decoder consumes all 16 residual-FSQ codebooks and produces 24 kHz mono PCM.
 decoder_codes = torch.randint(0, codec.cfg.codebook_size, (1,16,8), dtype=torch.long)
