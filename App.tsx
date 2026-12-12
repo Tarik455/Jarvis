@@ -102,6 +102,8 @@ function AppShell() {
   const [wakeListening, setWakeListening] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState('Uyandırma kapalı.');
   const [notificationAccess, setNotificationAccess] = useState(false);
+  const [notificationListenerConnected, setNotificationListenerConnected] = useState(false);
+  const [batteryUnrestricted, setBatteryUnrestricted] = useState(false);
   const [readNotificationsAloud, setReadNotificationsAloud] = useState(false);
   const [whatsAppChatCandidates, setWhatsAppChatCandidates] = useState<string[]>([]);
   const [selectedWhatsAppChats, setSelectedWhatsAppChats] = useState<string[]>([]);
@@ -180,6 +182,8 @@ function AppShell() {
   useEffect(() => {
     const refreshNotificationAccess = () => {
       UltronVoice.hasNotificationAccess().then(setNotificationAccess).catch(() => {});
+      UltronVoice.isNotificationListenerConnected().then(setNotificationListenerConnected).catch(() => {});
+      UltronVoice.isIgnoringBatteryOptimizations().then(setBatteryUnrestricted).catch(() => {});
       UltronVoice.getNotificationReadAloud().then(setReadNotificationsAloud).catch(() => {});
       UltronVoice.getWhatsAppChatCandidates().then(setWhatsAppChatCandidates).catch(() => {});
       UltronVoice.getSelectedWhatsAppChats().then(setSelectedWhatsAppChats).catch(() => {});
@@ -590,12 +594,22 @@ function AppShell() {
           <Text style={s.groupTitle}>SEÇİCİ BİLDİRİM OKUMA</Text>
           <View style={s.modeNote}>
             <Text style={s.actionTitle}>ULTRON BİLDİRİM ASİSTANI</Text>
-            <Text style={s.noteText2}>{notificationAccess ? 'Android bildirim erişimi açık' : 'Android bildirim erişimi henüz verilmedi'}</Text>
-            <Text style={s.noteText}>ULTRON seçtiğin Instagram DM’lerini, WhatsApp sohbetlerini ve gelen aramaları Gemma 4 E2B ile cihaz üzerinde özetler; aynı model sohbet yanıtlarında da kullanılır. Bildirim gelir gelmez özetleme başlar ve sonuç arka planda da seslendirilir. Mesajlar kelimesi kelimesine okunmaz; bildirim içeriği kalıcı olarak kaydedilmez veya sunucuya gönderilmez. Hassas doğrulama ve güvenlik kodları seslendirilmez; ekran kilitliyken özetleme yapılmaz.</Text>
+            <Text style={s.noteText2}>{notificationAccess ? 'Bildirim erişim izni: açık' : 'Bildirim erişim izni: kapalı'}</Text>
+            <Text style={s.noteText2}>{notificationListenerConnected ? 'Dinleyici servisi: bağlı' : 'Dinleyici servisi: şu anda bağlı değil / durum bekleniyor'}</Text>
             <Text style={s.noteText2}>Son alınan bildirim: {lastNotificationText}</Text>
+            <Text style={s.noteText}>ULTRON seçtiğin Instagram DM’lerini, WhatsApp sohbetlerini ve gelen aramaları Gemma 4 E2B ile cihaz üzerinde özetler; aynı model sohbet yanıtlarında da kullanılır. Bildirim gelir gelmez özetleme başlar ve sonuç arka planda da seslendirilir. Mesajlar kelimesi kelimesine okunmaz; bildirim içeriği kalıcı olarak kaydedilmez veya sunucuya gönderilmez. Hassas doğrulama ve güvenlik kodları seslendirilmez; ekran kilitliyken özetleme yapılmaz.</Text>
           </View>
           <Pressable style={s.primary} onPress={() => UltronVoice.openNotificationAccessSettings().catch(() => Alert.alert('Ayarlar açılamadı', 'Android bildirim erişimi ayarları açılamadı.'))}>
             <Text style={s.primaryText}>{notificationAccess ? 'BİLDİRİM ERİŞİMİNİ YÖNET' : 'BİLDİRİM ERİŞİMİNE İZİN VER'}</Text>
+          </Pressable>
+          <Text style={s.groupTitle}>ARKA PLANDA ÇALIŞMA · SAMSUNG</Text>
+          <View style={s.modeNote}>
+            <Text style={s.actionTitle}>PİL KISITLAMASI</Text>
+            <Text style={s.noteText2}>{batteryUnrestricted ? 'ULTRON için pil optimizasyonu kısıtlaması kaldırılmış görünüyor.' : 'Pil optimizasyonu ULTRON’un arka plan servislerini durdurabilir.'}</Text>
+            <Text style={s.noteText}>Aşağıdaki düğme ULTRON’un Android uygulama ayarlarını açar. Pil bölümünde “Kısıtlanmamış” veya “Sınırsız” seçeneğini kullan. Samsung’da ayrıca Ayarlar → Pil → Arka plan kullanım sınırları → Hiç uyumayan uygulamalar bölümüne ULTRON’u ekleyebilirsin. Menü adları One UI sürümüne göre değişebilir.</Text>
+          </View>
+          <Pressable style={s.primary} onPress={() => UltronVoice.openAppBatterySettings().catch(() => Alert.alert('Ayarlar açılamadı', 'ULTRON uygulama ayarları açılamadı.'))}>
+            <Text style={s.primaryText}>ULTRON PİL AYARLARINI AÇ</Text>
           </Pressable>
           <Text style={s.groupTitle}>WHATSAPP’TA SESLİ OKUNACAK SOHBETLER</Text>
           <Text style={s.noteText2}>Sohbetler, WhatsApp’tan en az bir bildirim geldikten sonra burada görünür. Seçmediğin sohbetler özetlenmez.</Text>
