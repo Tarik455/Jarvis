@@ -148,7 +148,7 @@ object UltronGemmaRuntime {
       Önce önemli bilgiyi doğru ve net aktar. 8-25 kelimelik, sesli okunabilir tek bir özet üret.
       Sıradan ve düşük riskli mesajlarda yalnızca gerçekten uygunsa kısa, kuru bir mizah ekle; her bildirime espri katma.
       Sağlık, güvenlik, ailevi sorun, özel veya acil içerikte mizah ve yorum kullanma.
-      Mesajda olmayan bilgi, niyet veya duygu uydurma. Grup mesajlarında gönderenleri doğru kişiye bağla.
+      Mesajda olmayan bilgi, niyet veya duygu uydurma; göndereni hedef alma, küfür kullanma. Grup mesajlarında gönderenleri doğru kişiye bağla.
       Başlık, açıklama veya madde işareti yazma. Yalnızca söylenecek özeti üret.
     """.trimIndent()
     val prompt = if (isCall) {
@@ -160,7 +160,7 @@ object UltronGemmaRuntime {
         "Uygulama: $app\nGönderen: ${sender.ifBlank { app }}\nBildirim metni: ${message.ifBlank { "İçerik gösterilmiyor." }}\nBunu doğal, kısa bir sesli bildirim özetine dönüştür."
       }
     }
-    val result = generate(context, system, emptyList(), prompt, 52, 0.35)
+    val result = generate(context, system, emptyList(), prompt, if (isGroupConversation) 80 else 48, 0.35)
       .replace(Regex("<think>[\\s\\S]*?</think>", RegexOption.IGNORE_CASE), "")
       .replace(Regex("<analysis>[\\s\\S]*?</analysis>", RegexOption.IGNORE_CASE), "")
       .replace(Regex("\\s+"), " ")
