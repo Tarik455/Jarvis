@@ -104,6 +104,8 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
     talkerK = prefill.floats("present_key")
     talkerV = prefill.floats("present_value")
     talkerLength = prefixLength
+    val prefillHidden = prefill.floats("hidden_out")
+    cachedLastHidden = prefillHidden.copyOfRange((prefixLength - 1) * dim, prefixLength * dim)
     var firstLogits = prefill.floats("first_logits")
     val logitsWidth = firstLogits.size / prefixLength
     var firstCode = argmax(firstLogits, (prefixLength - 1) * logitsWidth, logitsWidth)
@@ -162,6 +164,7 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
       talkerK = talkerStep.floats("present_key")
       talkerV = talkerStep.floats("present_value")
       talkerLength = nextLength
+      cachedLastHidden = talkerStep.floats("hidden_out")
       firstLogits = talkerStep.floats("first_logits")
       firstCode = argmax(firstLogits, 0, firstLogits.size)
     }
@@ -191,7 +194,6 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
       val key = char.toString()
       if (charIds.has(key)) out.add(charIds.getInt(key).toLong())
     }
-    if (out.isNotEmpty()) out.add(separatorId.toLong())
     return out
   }
 
@@ -232,8 +234,14 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
     }
   }
 
-  private fun OnnxTensor.floatBuffer(): FloatArray = FloatArray(floatBuffer.remaining()).also { floatBuffer.get(it) }
-  private fun OnnxTensor.longBuffer(): LongArray = LongArray(longBuffer.remaining()).also { longBuffer.get(it) }
+  private fun OnnxTensor.floatBuffer(): FloatArray {
+    val buffer = this.getFloatBuffer()
+    return FloatArray(buffer.remaining()).also { buffer.get(it) }
+  }
+  private fun OnnxTensor.longBuffer(): LongArray {
+    val buffer = this.getLongBuffer()
+    return LongArray(buffer.remaining()).also { buffer.get(it) }
+  }
 
   private class TensorOutputs(private val values: Map<String, Any>) {
     fun floats(name: String): FloatArray = values[name] as? FloatArray
