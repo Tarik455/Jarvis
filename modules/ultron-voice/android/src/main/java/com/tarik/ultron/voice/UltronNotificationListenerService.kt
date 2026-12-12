@@ -137,12 +137,23 @@ class UltronNotificationListenerService : NotificationListenerService() {
       val canonicalKey = normalizeChatName(canonical)
       // Migrate legacy per-sender variants into the conversation entry. The
       // old variants are removed from both candidate and selected sets.
+      val groupSenders = if (isWhatsAppGroup) {
+        extras.getParcelableArray("android.messages")
+          ?.mapNotNull { it as? Bundle }
+          ?.mapNotNull { bundle ->
+            val person = bundle.getParcelable("sender_person") as? android.app.Person
+            person?.name?.toString()?.trim()
+              .orEmpty().ifBlank { bundle.getCharSequence("sender")?.toString()?.trim().orEmpty() }
+              .takeIf { it.isNotBlank() }
+          }?.toSet().orEmpty()
+      } else emptySet()
+      val aliasKeys = groupSenders.map { normalizeChatName(it) }.toSet() +
+        setOf(normalizeChatName(rawTitle), normalizeChatName(subText))
       val aliases = if (isWhatsAppGroup) {
         knownChats.filter { candidate ->
           val key = normalizeChatName(candidate)
           key != canonicalKey && (
-            key == normalizeChatName(rawTitle) ||
-              key == normalizeChatName(subText) ||
+            key in aliasKeys ||
               key.startsWith("$canonicalKey ") ||
               key.startsWith("$canonicalKey:") ||
               key.endsWith(" $canonicalKey")
