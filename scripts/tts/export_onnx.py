@@ -29,12 +29,11 @@ class VoiceConditioner(torch.nn.Module):
 class CodePredictor(torch.nn.Module):
     def __init__(self, model):
         super().__init__(); self.model=model
-    def forward(self, handoff, frame_codes):
-        # The upstream Stack signature takes causal as its second positional
-        # argument; positions are generated internally by the Stack. Residual
-        # levels are predicted together, so this stage uses non-causal attention.
+    def forward(self, handoff, frame_codes, positions):
+        # Stack.forward expects positions as its second argument. Passing
+        # positions by keyword avoids confusing the tensor with its causal flag.
         y = torch.cat([handoff[:,None,:], self.model._level_inputs(frame_codes)], dim=1)
-        hp = self.model.predictor(y, causal=False)
+        hp = self.model.predictor(y, positions, causal=False)
         return torch.stack([head(hp[:,j+1]) for j,head in enumerate(self.model.heads)],dim=1)
 
 class CodecDecoder(torch.nn.Module):
@@ -78,9 +77,10 @@ export("voice_conditioner", VoiceConditioner(model.voice),
 # Code predictor block; input is the full 16-code frame, output predicts codes 2..16.
 codes = torch.randint(0, model.cfg.codebook, (1,16), dtype=torch.long)
 handoff = torch.randn(1, model.cfg.pred_dim)
-export("code_predictor", CodePredictor(model), (handoff,codes),
-       ["handoff","frame_codes"],["remaining_code_logits"],
-       {"handoff":{0:"batch"},"frame_codes":{0:"batch"},"remaining_code_logits":{0:"batch"}})
+positions = torch.arange(17, dtype=torch.long).unsqueeze(0)
+export("code_predictor", CodePredictor(model), (handoff,codes,positions),
+       ["handoff","frame_codes","positions"],["remaining_code_logits"],
+       {"handoff":{0:"batch"},"frame_codes":{0:"batch"},"positions":{0:"batch"},"remaining_code_logits":{0:"batch"}})
 
 # Decoder consumes all 16 residual-FSQ codebooks and produces 24 kHz mono PCM.
 decoder_codes = torch.randint(0, codec.cfg.codebook_size, (1,16,8), dtype=torch.long)
