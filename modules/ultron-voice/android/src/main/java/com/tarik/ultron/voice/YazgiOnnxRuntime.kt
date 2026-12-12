@@ -70,6 +70,7 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
 
   fun stop() { cancelled.set(true) }
 
+  @Synchronized
   fun synthesize(text: String): FloatArray {
     cancelled.set(false)
     Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
@@ -250,6 +251,7 @@ internal class YazgiOnnxRuntime private constructor(private val root: File) : Au
       ?: throw IllegalStateException("Yazgı ONNX çıktısı eksik: $name")
   }
 
+  @Synchronized
   override fun close() {
     listOf(prefix, talker, handoff, predictorEmbed, predictor, frameEmbed, decoder).forEach { try { it.close() } catch (_: Exception) {} }
     options.close()
