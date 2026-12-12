@@ -38,6 +38,33 @@ class CodePredictor(torch.nn.Module):
         hp = self.model.predictor(y, positions, causal=False)
         return torch.stack([head(hp[:,j+1]) for j,head in enumerate(self.model.heads)],dim=1)
 
+class TalkerKVCache(torch.nn.Module):
+    """Talker transformer with explicit stacked KV cache tensors."""
+    def __init__(self, stack):
+        super().__init__()
+        self.stack = stack
+
+    def forward(self, x, positions, attention_mask, past_k, past_v):
+        present_ks, present_vs = [], []
+        for i, layer in enumerate(self.stack.blocks):
+            b, t, width = x.shape
+            q, k, v = layer.qkv(layer.n1(x)).view(
+                b, t, 3, layer.heads, width // layer.heads
+            ).permute(2, 0, 3, 1, 4)
+            q = yazgi_model.rope(q, positions[:, None])
+            k = yazgi_model.rope(k, positions[:, None])
+            k = torch.cat([past_k[i], k], dim=2)
+            v = torch.cat([past_v[i], v], dim=2)
+            scores = torch.matmul(q, k.transpose(-2, -1)) * ((width // layer.heads) ** -0.5)
+            scores = scores.masked_fill(~attention_mask, torch.finfo(scores.dtype).min)
+            attn = torch.matmul(torch.softmax(scores.float(), dim=-1).to(v.dtype), v)
+            x = x + layer.out(attn.transpose(1, 2).reshape(b, t, width))
+            gate, value = layer.up(layer.n2(x)).chunk(2, dim=-1)
+            x = x + layer.down(torch.nn.functional.silu(gate) * value)
+            present_ks.append(k)
+            present_vs.append(v)
+        return self.stack.norm(x), torch.stack(present_ks), torch.stack(present_vs)
+
 class CodecDecoder(torch.nn.Module):
     """ONNX-friendly codec decoder.
 
@@ -125,13 +152,41 @@ export("code_predictor", CodePredictor(model), (handoff,codes,positions),
        ["handoff","frame_codes","positions"],["remaining_code_logits"],
        {"handoff":{0:"batch"},"frame_codes":{0:"batch"},"positions":{0:"batch"},"remaining_code_logits":{0:"batch"}})
 
+# Autoregressive talker with explicit KV cache. First export and verify prefill,
+# then verify a one-token continuation using the returned cache.
+talker = TalkerKVCache(model.talker).eval()
+batch, prefix_len, dim = 1, 7, model.cfg.dim
+heads, layers, head_dim = model.cfg.heads, model.cfg.layers, model.cfg.dim // model.cfg.heads
+x0 = torch.randn(batch, prefix_len, dim)
+pos0 = torch.arange(prefix_len, dtype=torch.long).unsqueeze(0)
+mask0 = torch.ones(batch, 1, prefix_len, prefix_len, dtype=torch.bool).tril()
+empty_k = torch.zeros(layers, batch, heads, 0, head_dim)
+empty_v = torch.zeros_like(empty_k)
+export("talker_prefill_kv", talker, (x0,pos0,mask0,empty_k,empty_v),
+       ["hidden","positions","attention_mask","past_key","past_value"],
+       ["hidden_out","present_key","present_value"],
+       {"hidden":{1:"tokens"},"positions":{1:"tokens"},"attention_mask":{2:"tokens",3:"total_tokens"},
+        "past_key":{3:"past_tokens"},"past_value":{3:"past_tokens"},
+        "hidden_out":{1:"tokens"},"present_key":{3:"total_tokens"},"present_value":{3:"total_tokens"}})
+with torch.no_grad():
+    _, pk, pv = talker(x0,pos0,mask0,empty_k,empty_v)
+x1 = torch.randn(batch,1,dim)
+pos1 = torch.tensor([[prefix_len]],dtype=torch.long)
+mask1 = torch.ones(batch,1,1,prefix_len+1,dtype=torch.bool)
+export("talker_decode_kv", talker, (x1,pos1,mask1,pk,pv),
+       ["hidden","positions","attention_mask","past_key","past_value"],
+       ["hidden_out","present_key","present_value"],
+       {"past_key":{3:"past_tokens"},"past_value":{3:"past_tokens"},
+        "attention_mask":{3:"total_tokens"},"present_key":{3:"total_tokens"},
+        "present_value":{3:"total_tokens"}})
+
 # Decoder consumes all 16 residual-FSQ codebooks and produces 24 kHz mono PCM.
 decoder_codes = torch.randint(0, codec.cfg.codebook_size, (1,16,8), dtype=torch.long)
 export("codec_decoder", CodecDecoder(codec), (decoder_codes,),
        ["codec_codes"],["audio_24khz"],
        {"codec_codes":{2:"frames"},"audio_24khz":{1:"audio_samples"}})
 
-report["android_ready"] = len(report["exports"]) == 3
+report["android_ready"] = len(report["exports"]) == 5
 (OUT/"export-report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
 if not report["android_ready"]:
     raise SystemExit("Incomplete Yazgi ONNX pack")
