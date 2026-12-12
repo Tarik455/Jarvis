@@ -5,7 +5,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import android.net.Uri
 import com.google.ai.edge.litertlm.Message
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import java.io.File
 import java.io.FileInputStream
@@ -51,7 +51,7 @@ class UltronGemmaModule : Module() {
     }
 
     AsyncFunction("verifyModel") { modelPath: String ->
-      withContext(Dispatchers.IO) {
+      runBlocking(Dispatchers.IO) {
         val context = appContext.reactContext?.applicationContext
           ?: throw IllegalStateException("Android context kullanılamıyor.")
         val file = File(Uri.parse(modelPath).path ?: modelPath)
@@ -63,7 +63,7 @@ class UltronGemmaModule : Module() {
     }
 
     AsyncFunction("loadModel") { modelPath: String ->
-      withContext(Dispatchers.IO) {
+      runBlocking(Dispatchers.IO) {
         val context = appContext.reactContext?.applicationContext
           ?: throw IllegalStateException("Android context kullanılamıyor.")
         val file = File(Uri.parse(modelPath).path ?: modelPath)
@@ -72,7 +72,7 @@ class UltronGemmaModule : Module() {
     }
 
     AsyncFunction("generate") { serializedMessages: String ->
-      withContext(Dispatchers.IO) {
+      runBlocking(Dispatchers.IO) {
         val input = JSONArray(serializedMessages)
         if (input.length() == 0) throw IllegalArgumentException("Model mesajı boş.")
 
@@ -109,7 +109,7 @@ class UltronGemmaModule : Module() {
     }
 
     AsyncFunction("unloadModel") {
-      withContext(Dispatchers.IO) { UltronGemmaRuntime.unload() }
+      runBlocking(Dispatchers.IO) { UltronGemmaRuntime.unload() }
     }
 
     OnDestroy {
