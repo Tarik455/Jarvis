@@ -43,6 +43,9 @@ jobs:
       - name: TypeScript validation
         run: npm run typecheck
 
+      - name: Generate PNG launcher icon from ULTRON artwork
+        run: npx --yes --package sharp-cli sharp -i assets/ultron-face.svg -o assets/ultron-face.png resize 1024 1024
+
       - name: Generate Android native project (no APK build)
         run: npx expo prebuild --platform android --no-install --non-interactive
 
