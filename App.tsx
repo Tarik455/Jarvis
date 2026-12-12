@@ -82,7 +82,7 @@ function AppShell() {
   const voicePulse = useRef(new Animated.Value(1)).current;
   const [voice, setVoice] = useState(true);
   const [voiceLabel, setVoiceLabel] = useState('Android yerel Türkçe TTS · geçici yedek');
-  const [voiceProfile, setVoiceProfile] = useState<'YAZGI'>('YAZGI');
+  const [voiceProfile, setVoiceProfile] = useState<'ANDROID_MALE' | 'YAZGI'>('ANDROID_MALE');
   const [visual, setVisual] = useState<'FACE' | 'CORE'>('FACE');
   const [introEnabled, setIntroEnabled] = useState(true);
   const [introVisible, setIntroVisible] = useState(false);
@@ -256,8 +256,8 @@ function AppShell() {
       setVoice(saved.voiceEnabled);
       setVisual(saved.visualMode);
       setIntroEnabled(saved.introEnabled);
-      setVoiceProfile('YAZGI');
-      UltronVoice.setVoiceProfile('YAZGI').catch(() => {});
+      setVoiceProfile('ANDROID_MALE');
+      UltronVoice.setVoiceProfile('ANDROID_MALE').catch(() => {});
     }).catch(() => {}).finally(() => setSettingsReady(true));
     let active = true;
     getInstalledModelPath().then(async path => {
@@ -284,7 +284,7 @@ function AppShell() {
   }, [voice, visual, introEnabled, voiceProfile, settingsReady]);
 
   useEffect(() => {
-    setVoiceLabel('Android yerel Türkçe TTS · geçici yedek');
+    setVoiceLabel('Android Türkçe TTS · 0.92 hız');
   }, []);
 
   useEffect(() => {
@@ -635,7 +635,7 @@ function AppShell() {
           <Action title="TAKVİM İZNİ" sub="Etkinlik eklemek için izin iste" onPress={addCalendar}/>
           <Action title="BİLDİRİM İZNİ" sub={permissions.notifications} onPress={requestNotifications}/>
           <Action title="BİLDİRİM TESTİ" sub="Beş saniye sonra örnek bildirim" onPress={testNotification}/>
-          <View style={s.modeNote}><Text style={s.noteText}>Mikrofonla konuşma, uygulama listesini tarama ve ekran paylaşımı henüz etkin değil. Bu özellikler için ayrıca native Android entegrasyonu ve görünür kullanıcı izni gerekiyor.</Text></View>
+          <View style={s.modeNote}><Text style={s.noteText}>Mikrofonla sesli komut ve çevrimdışı ULTRON uyandırma özelliği Ayarlar bölümünden, gerekli mikrofon ve bildirim izinleri verildikten sonra kullanılabilir. Ekran paylaşımı bu sürümde bulunmuyor.</Text></View>
         </>}
         {tab === 'MEMORY' && <>
           <Text style={s.section}>CİHAZDA KALICI HAFIZA</Text>
