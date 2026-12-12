@@ -14,6 +14,7 @@ import android.speech.SpeechRecognizer
 import android.os.Bundle
 import android.os.Build
 import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
@@ -52,7 +53,7 @@ class UltronVoiceModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("UltronVoice")
-    Events("onWakeWord", "onRecognizedText", "onVoiceStatus", "onNotificationPosted", "onDictationResult", "onDictationStatus")
+    Events("onWakeWord", "onRecognizedText", "onVoiceStatus", "onNotificationPosted", "onIncomingCall", "onDictationResult", "onDictationStatus")
 
     OnCreate {
       val context = appContext.reactContext?.applicationContext ?: return@OnCreate
@@ -70,6 +71,14 @@ class UltronVoiceModule : Module() {
                 "packageName" to (intent.getStringExtra("packageName") ?: "")
               ))
             }
+            UltronNotificationListenerService.ACTION_INCOMING_CALL -> {
+              sendEvent("onIncomingCall", mapOf(
+                "title" to (intent.getStringExtra("title") ?: ""),
+                "text" to (intent.getStringExtra("text") ?: ""),
+                "hasAnswerAction" to intent.getBooleanExtra("hasAnswerAction", false),
+                "hasRejectAction" to intent.getBooleanExtra("hasRejectAction", false)
+              ))
+            }
           }
         }
       }
@@ -78,6 +87,7 @@ class UltronVoiceModule : Module() {
         addAction(UltronWakeWordService.ACTION_COMMAND)
         addAction(UltronWakeWordService.ACTION_STATUS)
         addAction(UltronNotificationListenerService.ACTION_NOTIFICATION)
+        addAction(UltronNotificationListenerService.ACTION_INCOMING_CALL)
       }
       receiver = eventReceiver
       ContextCompat.registerReceiver(context, eventReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -267,6 +277,21 @@ class UltronVoiceModule : Module() {
           archive?.delete()
         }
       }.start()
+    }
+
+    AsyncFunction("performCallNotificationAction") { action: String ->
+      require(action == "accept" || action == "reject") { "Geçersiz arama işlemi." }
+      UltronNotificationListenerService.performCallAction(action)
+    }
+
+    AsyncFunction("placeCall") { phone: String ->
+      val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
+      if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) throw SecurityException("Arama izni verilmedi.")
+      val number = phone.filter { it.isDigit() || it == '+' }
+      if (number.isBlank()) throw IllegalArgumentException("Telefon numarası geçersiz.")
+      val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:$number")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      context.startActivity(intent)
+      true
     }
 
     AsyncFunction("hasNotificationAccess") {
