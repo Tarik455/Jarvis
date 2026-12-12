@@ -48,6 +48,9 @@ jobs:
       - name: Export ONNX components and compare with PyTorch
         run: python scripts/tts/export_onnx.py
 
+      - name: Package Android model pack with SHA-256 manifest
+        run: python scripts/tts/package_android_model.py
+
       - name: Upload reference audio and module inventory
         if: always()
         uses: actions/upload-artifact@v4
