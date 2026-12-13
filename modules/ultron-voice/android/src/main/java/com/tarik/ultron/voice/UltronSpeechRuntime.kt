@@ -11,6 +11,7 @@ import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 import kotlin.math.sqrt
 
@@ -34,6 +35,7 @@ object UltronSpeechRuntime {
   private val mainHandler = Handler(Looper.getMainLooper())
   private val worker = Executors.newSingleThreadExecutor()
   private val queue = ArrayDeque<SpeechJob>()
+  private val speechCancelled = AtomicBoolean(false)
   @Volatile private var engine: TextToSpeech? = null
   @Volatile private var initialized = false
   @Volatile private var initializationFailed = false
@@ -57,6 +59,7 @@ object UltronSpeechRuntime {
     if (activeJob != null) return
     if (queue.isEmpty()) { isSpeaking = false; return }
     val job = queue.removeFirst()
+    speechCancelled.set(false)
     activeJob = job
     isSpeaking = true
     val profile = job.context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -69,8 +72,9 @@ object UltronSpeechRuntime {
             SupertonicModelPack.install(job.context)
           }
           for (chunk in splitForSpeech(job.text)) {
-            if (Thread.currentThread().isInterrupted) throw InterruptedException("Supertonic ses üretimi durduruldu.")
+            if (Thread.currentThread().isInterrupted || speechCancelled.get()) throw InterruptedException("Supertonic ses üretimi durduruldu.")
             val (samples, sampleRate) = SupertonicOnnxRuntime.synthesize(job.context, chunk)
+            if (speechCancelled.get()) throw InterruptedException("Supertonic ses üretimi durduruldu.")
             playAudio(samples, sampleRate)
           }
           mainHandler.post { if (activeJob === job) finishSuccessfully() }
@@ -151,6 +155,7 @@ object UltronSpeechRuntime {
       track.play()
       var offset = 0
       while (offset < pcm.size) {
+        if (speechCancelled.get()) throw InterruptedException("Seslendirme durduruldu.")
         val written = track.write(pcm, offset, pcm.size - offset)
         if (written < 0) throw IllegalStateException("Android ses çıkışı PCM verisini yazamadı: $written")
         if (written == 0) throw IllegalStateException("Android ses çıkışı veri kabul etmedi.")
@@ -158,6 +163,7 @@ object UltronSpeechRuntime {
       }
       val deadline = System.currentTimeMillis() + (audio.size * 1000L / sampleRate) + 6000L
       while (track.playbackHeadPosition.toLong() < pcm.size.toLong()) {
+        if (speechCancelled.get()) throw InterruptedException("Seslendirme durduruldu.")
         if (System.currentTimeMillis() > deadline) throw IllegalStateException("Supertonic ses oynatımı zaman aşımına uğradı.")
         Thread.sleep(12)
       }
@@ -272,6 +278,7 @@ object UltronSpeechRuntime {
   }
 
   fun stop() {
+    speechCancelled.set(true)
     mainHandler.post {
       engine?.stop()
       activeAudioTrack?.let { try { it.pause(); it.flush(); it.stop() } catch (_: Exception) {} }
@@ -287,6 +294,7 @@ object UltronSpeechRuntime {
   }
 
   fun shutdown() {
+    speechCancelled.set(true)
     mainHandler.post {
       queue.clear()
       engine?.stop()
