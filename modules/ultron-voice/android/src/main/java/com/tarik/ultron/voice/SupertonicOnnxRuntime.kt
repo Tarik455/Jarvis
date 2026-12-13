@@ -40,7 +40,7 @@ internal object SupertonicOnnxRuntime {
         provider = "cpu"
       )
     )
-    return OfflineTts(config).also {
+    return OfflineTts(context.assets, config).also {
       engine = it
       loadedDirectory = directory
     }
