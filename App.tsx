@@ -4,6 +4,7 @@ import {
   Alert, Platform, KeyboardAvoidingView, Keyboard, Animated, PermissionsAndroid, AppState
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Slider from '@react-native-community/slider';
 import { SvgUri } from 'react-native-svg';
 import * as Calendar from 'expo-calendar';
 import * as Notifications from 'expo-notifications';
@@ -83,6 +84,7 @@ function AppShell() {
   const [voice, setVoice] = useState(true);
   const [voiceLabel, setVoiceLabel] = useState('Supertonic 3 · Male #04 Audiobook');
   const [voiceProfile, setVoiceProfile] = useState<'ANDROID_MALE' | 'SUPERTONIC_MALE_04'>('SUPERTONIC_MALE_04');
+  const [speechRate, setSpeechRate] = useState(1.0);
   const [visual, setVisual] = useState<'FACE' | 'CORE'>('FACE');
   const [introEnabled, setIntroEnabled] = useState(true);
   const [introVisible, setIntroVisible] = useState(false);
@@ -291,6 +293,7 @@ function AppShell() {
       // settings.ts migrates existing installs to Yazgı male-02 once;
       // later explicit voice choices remain persistent.
       setVoiceProfile(saved.voiceProfile);
+      setSpeechRate(saved.speechRate ?? 1.0);
       UltronVoice.setVoiceProfile(saved.voiceProfile).catch(() => {});
     }).catch(() => {}).finally(() => setSettingsReady(true));
     let active = true;
@@ -314,8 +317,12 @@ function AppShell() {
   }, []);
 
   useEffect(() => {
-    if (settingsReady) writeSettings({ voiceEnabled: voice, visualMode: visual, introEnabled, voiceProfile }).catch(() => {});
-  }, [voice, visual, introEnabled, voiceProfile, settingsReady]);
+    if (settingsReady) writeSettings({ voiceEnabled: voice, visualMode: visual, introEnabled, voiceProfile, speechRate }).catch(() => {});
+  }, [voice, visual, introEnabled, voiceProfile, speechRate, settingsReady]);
+
+  useEffect(() => {
+    if (settingsReady) UltronVoice.setSpeechRate(speechRate).catch(() => {});
+  }, [speechRate, settingsReady]);
 
   useEffect(() => {
     UltronVoice.setVoiceProfile(voiceProfile).catch(() => {});
@@ -801,6 +808,29 @@ function AppShell() {
             <Text style={s.noteText2}>Ana ses motoru Türkçe Supertonic M4'tür. Model ilk kurulumda indirilir, sonrasında tamamen cihaz üzerinde çalışır. Üretim hatasında Android Türkçe TTS yedeği devreye girer. Yazgı male-02 pasif durumdadır ve çağrılmaz.</Text>
           </View>
           {!supertonicInstalled && <Pressable style={s.primary} onPress={installSupertonicPack} disabled={supertonicBusy}><Text style={s.primaryText}>{supertonicBusy ? 'SUPERTONIC İNDİRİLİYOR…' : 'SUPERTONIC MODELİNİ YENİDEN İNDİR'}</Text></Pressable>}
+          <View style={s.modeNote}>
+            <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
+              <Text style={s.actionTitle}>KONUŞMA HIZI</Text>
+              <Text style={{color:red,fontSize:13,fontWeight:'900'}}>{speechRate.toFixed(2)}×</Text>
+            </View>
+            <Slider
+              style={{width:'100%',height:42}}
+              minimumValue={0.7}
+              maximumValue={1.3}
+              step={0.05}
+              value={speechRate}
+              onValueChange={setSpeechRate}
+              minimumTrackTintColor={red}
+              maximumTrackTintColor="#4a2529"
+              thumbTintColor="#ff3945"
+            />
+            <View style={{flexDirection:'row',justifyContent:'space-between'}}>
+              <Text style={s.noteText2}>YAVAŞ</Text>
+              <Text style={s.noteText2}>NORMAL</Text>
+              <Text style={s.noteText2}>HIZLI</Text>
+            </View>
+            <Text style={s.noteText2}>Bu ayar Supertonic ve Android TTS seslendirmesine uygulanır ve otomatik kaydedilir.</Text>
+          </View>
           <View style={s.settingChoices}>
             <Pressable style={[s.settingChoice,voiceProfile==='SUPERTONIC_MALE_04'&&s.settingChoiceActive]} onPress={()=>setVoiceProfile('SUPERTONIC_MALE_04')}><Text style={[s.settingChoiceText,voiceProfile==='SUPERTONIC_MALE_04'&&s.settingChoiceTextActive]}>SUPERTONIC M4 · AUDIOBOOK</Text></Pressable>
             <Pressable style={[s.settingChoice,voiceProfile==='ANDROID_MALE'&&s.settingChoiceActive]} onPress={()=>setVoiceProfile('ANDROID_MALE')}><Text style={[s.settingChoiceText,voiceProfile==='ANDROID_MALE'&&s.settingChoiceTextActive]}>ANDROID TÜRKÇE TTS · YEDEK</Text></Pressable>
