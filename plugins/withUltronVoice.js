@@ -7,7 +7,7 @@ function withUltronVoice(config) {
   config = withSettingsGradle(config, (mod) => {
     let contents = mod.modResults.contents;
     if (!contents.includes('https://jitpack.io')) {
-      const pattern = /(dependencyResolutionManagement\\s*\\{[\\s\\S]*?repositories\\s*\\{)/;
+      const pattern = /(dependencyResolutionManagement\s*\{[\s\S]*?repositories\s*\{)/;
       if (pattern.test(contents)) {
         contents = contents.replace(pattern, `$1
       maven { url 'https://jitpack.io' }`);
@@ -23,12 +23,14 @@ function withUltronVoice(config) {
   config = withProjectBuildGradle(config, (mod) => {
     let contents = mod.modResults.contents;
     if (!jitpackRegisteredInSettings && !contents.includes('https://jitpack.io')) {
-      const pattern = /(allprojects\\s*\\{[\\s\\S]*?repositories\\s*\\{)/;
+      const pattern = /(allprojects\s*\{[\s\S]*?repositories\s*\{)/;
       if (pattern.test(contents)) {
         contents = contents.replace(pattern, `$1
         maven { url 'https://jitpack.io' }`);
       } else {
-        contents += `\\nallprojects { repositories { maven { url 'https://jitpack.io' } } }\\n`;
+        contents += `
+allprojects { repositories { maven { url 'https://jitpack.io' } } }
+`;
       }
       mod.modResults.contents = contents;
     }
