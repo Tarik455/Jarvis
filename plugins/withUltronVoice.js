@@ -6,7 +6,7 @@ function withUltronVoice(config) {
   config = withSettingsGradle(config, (mod) => {
     let contents = mod.modResults.contents;
     if (!contents.includes('https://jitpack.io')) {
-      const pattern = /(dependencyResolutionManagement\\s*\\{[\\s\\S]*?repositories\\s*\\{)/;
+      const pattern = /(dependencyResolutionManagement\s*\{[\s\S]*?repositories\s*\{)/;
       if (!pattern.test(contents)) {
         throw new Error('ULTRON Supertonic için settings.gradle içinde dependencyResolutionManagement.repositories bulunamadı.');
       }
