@@ -291,8 +291,7 @@ function AppShell() {
       setVoice(saved.voiceEnabled);
       setVisual(saved.visualMode);
       setIntroEnabled(saved.introEnabled);
-      // settings.ts migrates existing installs to Yazgı male-02 once;
-      // later explicit voice choices remain persistent.
+      // Keep the saved voice choice persistent across launches.
       setVoiceProfile(saved.voiceProfile);
       setSpeechRate(saved.speechRate ?? 1.0);
       UltronVoice.setVoiceProfile(saved.voiceProfile).catch(() => {});
@@ -743,7 +742,7 @@ function AppShell() {
           <View style={s.modeNote}>
             <Text style={s.actionTitle}>SUPERTONIC 3 · MALE #02 DEEP / SERIOUS</Text>
             <Text style={s.noteText2}>{supertonicStatus}</Text>
-            <Text style={s.noteText2}>Ana ses motoru Türkçe Supertonic M2'dir. Model ilk kurulumda indirilir, sonrasında tamamen cihaz üzerinde çalışır. Üretim hatasında Android Türkçe TTS yedeği devreye girer. Yazgı male-02 pasif durumdadır ve çağrılmaz.</Text>
+            <Text style={s.noteText2}>Ana ses motoru Türkçe Supertonic M2'dir. Model ilk kurulumda indirilir, sonrasında tamamen cihaz üzerinde çalışır. Üretim hatasında Android Türkçe TTS yedeği devreye girer.</Text>
           </View>
           {!supertonicInstalled && <Pressable style={s.primary} onPress={installSupertonicPack} disabled={supertonicBusy}><Text style={s.primaryText}>{supertonicBusy ? 'SUPERTONIC İNDİRİLİYOR…' : 'SUPERTONIC MODELİNİ YENİDEN İNDİR'}</Text></Pressable>}
           <View style={s.modeNote}>
