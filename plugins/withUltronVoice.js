@@ -1,17 +1,35 @@
 const fs = require('fs');
 const path = require('path');
-const { withAndroidManifest, withDangerousMod, withSettingsGradle } = require('@expo/config-plugins');
+const { withAndroidManifest, withDangerousMod, withSettingsGradle, withProjectBuildGradle } = require('@expo/config-plugins');
 
 function withUltronVoice(config) {
+  let jitpackRegisteredInSettings = false;
   config = withSettingsGradle(config, (mod) => {
     let contents = mod.modResults.contents;
     if (!contents.includes('https://jitpack.io')) {
-      const pattern = /(dependencyResolutionManagement\s*\{[\s\S]*?repositories\s*\{)/;
-      if (!pattern.test(contents)) {
-        throw new Error('ULTRON Supertonic için settings.gradle içinde dependencyResolutionManagement.repositories bulunamadı.');
-      }
-      contents = contents.replace(pattern, `$1
+      const pattern = /(dependencyResolutionManagement\\s*\\{[\\s\\S]*?repositories\\s*\\{)/;
+      if (pattern.test(contents)) {
+        contents = contents.replace(pattern, `$1
       maven { url 'https://jitpack.io' }`);
+        mod.modResults.contents = contents;
+        jitpackRegisteredInSettings = true;
+      }
+    } else {
+      jitpackRegisteredInSettings = true;
+    }
+    return mod;
+  });
+
+  config = withProjectBuildGradle(config, (mod) => {
+    let contents = mod.modResults.contents;
+    if (!jitpackRegisteredInSettings && !contents.includes('https://jitpack.io')) {
+      const pattern = /(allprojects\\s*\\{[\\s\\S]*?repositories\\s*\\{)/;
+      if (pattern.test(contents)) {
+        contents = contents.replace(pattern, `$1
+        maven { url 'https://jitpack.io' }`);
+      } else {
+        contents += `\\nallprojects { repositories { maven { url 'https://jitpack.io' } } }\\n`;
+      }
       mod.modResults.contents = contents;
     }
     return mod;
