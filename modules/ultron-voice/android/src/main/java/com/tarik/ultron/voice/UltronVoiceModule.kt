@@ -430,7 +430,7 @@ class UltronVoiceModule : Module() {
     }
 
     AsyncFunction("setVoiceProfile") { profile: String ->
-      require(profile == "ANDROID_MALE" || profile == "SUPERTONIC_MALE_04") { "Desteklenmeyen ses profili." }
+      require(profile == "ANDROID_MALE" || profile == "SUPERTONIC_MALE_02") { "Desteklenmeyen ses profili." }
       val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
       context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
         .edit().putString("ultron_voice_profile", profile).apply()
@@ -438,10 +438,10 @@ class UltronVoiceModule : Module() {
     }
 
     AsyncFunction("getVoiceProfile") {
-      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction "SUPERTONIC_MALE_04"
+      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction "SUPERTONIC_MALE_02"
       val saved = context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
-        .getString("ultron_voice_profile", "SUPERTONIC_MALE_04")
-      if (saved == "ANDROID_MALE") "ANDROID_MALE" else "SUPERTONIC_MALE_04"
+        .getString("ultron_voice_profile", "SUPERTONIC_MALE_02")
+      if (saved == "ANDROID_MALE") "ANDROID_MALE" else "SUPERTONIC_MALE_02"
     }
 
     AsyncFunction("setNotificationVoiceIdentifier") { identifier: String ->
