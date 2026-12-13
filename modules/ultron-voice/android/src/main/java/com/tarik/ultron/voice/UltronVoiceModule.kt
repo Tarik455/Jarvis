@@ -416,6 +416,19 @@ class UltronVoiceModule : Module() {
       }.start()
     }
 
+    AsyncFunction("setSpeechRate") { rate: Double ->
+      val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
+      val safeRate = rate.toFloat().coerceIn(0.7f, 1.3f)
+      UltronSpeechRuntime.setSpeechRate(context, safeRate)
+      safeRate.toDouble()
+    }
+
+    AsyncFunction("getSpeechRate") {
+      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction 1.0
+      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        .getFloat("ultron_speech_rate", 1.0f).coerceIn(0.7f, 1.3f).toDouble()
+    }
+
     AsyncFunction("setVoiceProfile") { profile: String ->
       require(profile == "ANDROID_MALE" || profile == "SUPERTONIC_MALE_04") { "Desteklenmeyen ses profili." }
       val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
