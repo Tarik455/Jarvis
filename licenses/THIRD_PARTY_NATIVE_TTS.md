@@ -1,7 +1,5 @@
 # Native speech runtime notices
 
-No third-party neural TTS runtime or voice model is currently bundled in this repository.
+The app's primary neural speech engine is Supertonic 3 (Male M2), with Android's platform `TextToSpeech` API as a fallback. No Yazgı model, runtime, or model installer is part of the app.
 
-The current speech fallback uses Android's platform `TextToSpeech` API. The target FreyaTTS-small and Yazgı TTS models are not yet converted into Android-ready model packs and are not included in the APK.
-
-When model packs and runtime components are added, their exact upstream licenses, notices, model revisions and attribution requirements must be recorded here.
+The exact upstream licenses, notices, model revisions, and attribution requirements for bundled speech components must be recorded here.
