@@ -71,7 +71,7 @@ object SupertonicModelPack {
       TarArchiveInputStream(BZip2CompressorInputStream(archive.inputStream().buffered())).use { tar ->
         var entry = tar.nextTarEntry
         while (entry != null) {
-          val rawParts = entry.name.replace('\\\\', '/').split('/').filter { it.isNotBlank() }
+          val rawParts = entry.name.replace('\\', '/').split('/').filter { it.isNotBlank() }
           val parts = if (rawParts.firstOrNull()?.startsWith("sherpa-onnx-supertonic-3-tts") == true) {
             rawParts.drop(1)
           } else rawParts
