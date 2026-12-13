@@ -14,16 +14,12 @@ import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.sqrt
 
-/**
- * Shared speech path. Yazgi male-02 runs fully on-device; if its model or
- * audio validation fails, the same utterance safely falls back to Android TTS.
- */
+/** Shared speech path: Supertonic 3 Male M4 is primary; Android Turkish TTS is fallback. */
 object UltronSpeechRuntime {
   private const val SPEECH_RATE = 0.92f
   private const val PREFS = "ultron_notification_prefs"
   private const val VOICE_PREF = "ultron_tts_voice_identifier"
   private const val PROFILE_PREF = "ultron_voice_profile"
-  private const val YAZGI_SAMPLE_RATE = 24000
 
   @Volatile var isSpeaking: Boolean = false
     private set
@@ -64,23 +60,37 @@ object UltronSpeechRuntime {
     activeJob = job
     isSpeaking = true
     val profile = job.context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-      .getString(PROFILE_PREF, "YAZGI")
-    if (profile == "YAZGI") {
+      .getString(PROFILE_PREF, "SUPERTONIC_MALE_04")
+    if (profile == "SUPERTONIC_MALE_04") {
       worker.execute {
         try {
-          val runtime = YazgiOnnxRuntime.get(job.context)
+          if (!SupertonicModelPack.isInstalled(job.context)) {
+            android.util.Log.i("UltronSpeech", "Supertonic modeli ilk kullanım için indiriliyor.")
+            SupertonicModelPack.install(job.context)
+          }
           val chunks = splitForSpeech(job.text)
           for (chunk in chunks) {
-            if (Thread.currentThread().isInterrupted) throw InterruptedException("Yazgı ses üretimi durduruldu.")
-            playYazgiAudio(runtime.synthesize(chunk))
+            if (Thread.currentThread().isInterrupted) throw InterruptedException("Supertonic ses üretimi durduruldu.")
+            val (samples, sampleRate) = SupertonicOnnxRuntime.synthesize(job.context, chunk)
+            playAudio(samples, sampleRate)
           }
           mainHandler.post { if (activeJob === job) finishSuccessfully() }
         } catch (error: Throwable) {
-          android.util.Log.e("UltronSpeech", "Yazgı üretimi başarısız; Android TTS yedeğine geçiliyor.", error)
+          android.util.Log.e("UltronSpeech", "Supertonic üretimi başarısız; Android Türkçe TTS yedeğine geçiliyor.", error)
           mainHandler.post {
             if (activeJob === job) {
               try {
                 ensureAndroidTts(job)
+              } catch (fallbackError: Throwable) {
+                finishWithError(IllegalStateException("Supertonic ve Android Türkçe ses motorları başlatılamadı.", fallbackError))
+              }
+            }
+          }
+        }
+      }
+      return
+    }
+    ensureAndroidTts(job)
               } catch (fallbackError: Throwable) {
                 finishWithError(IllegalStateException("Yazgı ve Android Türkçe ses motorları başlatılamadı.", fallbackError))
               }
@@ -118,31 +128,32 @@ object UltronSpeechRuntime {
     return chunks.filter { it.isNotBlank() }
   }
 
-  private fun playYazgiAudio(audio: FloatArray) {
-    require(audio.isNotEmpty()) { "Yazgı boş ses verisi üretti." }
+  private fun playAudio(audio: FloatArray, sampleRate: Int) {
+    require(audio.isNotEmpty()) { "Supertonic boş ses verisi üretti." }
+    require(sampleRate > 0) { "Supertonic geçersiz örnekleme hızı döndürdü." }
     var peak = 0f
     var sumSquares = 0.0
     for (sample in audio) {
-      require(sample.isFinite()) { "Yazgı ses verisinde geçersiz sayısal değer var." }
+      require(sample.isFinite()) { "Supertonic ses verisinde geçersiz sayısal değer var." }
       val magnitude = kotlin.math.abs(sample)
       if (magnitude > peak) peak = magnitude
       sumSquares += sample.toDouble() * sample.toDouble()
     }
     val rms = sqrt(sumSquares / audio.size).toFloat()
-    require(peak >= 0.002f && rms >= 0.0005f) { "Yazgı ses çıktısı sessiz veya bozuk; Android TTS yedeğine geçiliyor." }
+    require(peak >= 0.002f && rms >= 0.0005f) { "Supertonic ses çıktısı sessiz veya bozuk; Android TTS yedeğine geçiliyor." }
 
     val minBuffer = AudioTrack.getMinBufferSize(
-      YAZGI_SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
+      sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
     )
-    require(minBuffer > 0) { "Android ses çıkışı 24 kHz PCM desteklemiyor." }
+    require(minBuffer > 0) { "Android ses çıkışı desteklenen PCM örnekleme hızını kabul etmedi." }
     val track = AudioTrack(
-      AudioManager.STREAM_MUSIC, YAZGI_SAMPLE_RATE,
+      AudioManager.STREAM_MUSIC, sampleRate,
       AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT,
       max(minBuffer, audio.size * 2), AudioTrack.MODE_STREAM
     )
     activeAudioTrack = track
     try {
-      require(track.state == AudioTrack.STATE_INITIALIZED) { "Yazgı ses oynatıcısı başlatılamadı." }
+      require(track.state == AudioTrack.STATE_INITIALIZED) { "Supertonic ses oynatıcısı başlatılamadı." }
       val pcm = ShortArray(audio.size) { index ->
         (audio[index].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
       }
@@ -154,11 +165,9 @@ object UltronSpeechRuntime {
         if (written == 0) throw IllegalStateException("Android ses çıkışı veri kabul etmedi.")
         offset += written
       }
-      // Streaming writes only enqueue samples. Wait until Android has played
-      // the complete buffer; stopping immediately would cut off most speech.
-      val deadline = System.currentTimeMillis() + (audio.size * 1000L / YAZGI_SAMPLE_RATE) + 6000L
+      val deadline = System.currentTimeMillis() + (audio.size * 1000L / sampleRate) + 6000L
       while (track.playbackHeadPosition.toLong() < pcm.size.toLong()) {
-        if (System.currentTimeMillis() > deadline) throw IllegalStateException("Yazgı ses oynatımı zaman aşımına uğradı.")
+        if (System.currentTimeMillis() > deadline) throw IllegalStateException("Supertonic ses oynatımı zaman aşımına uğradı.")
         Thread.sleep(12)
       }
       track.stop()
@@ -283,7 +292,6 @@ object UltronSpeechRuntime {
       isSpeaking = false
       current?.onError(IllegalStateException("Seslendirme kullanıcı tarafından durduruldu."))
       while (queue.isNotEmpty()) queue.removeFirst().onError(IllegalStateException("Seslendirme kullanıcı tarafından durduruldu."))
-      YazgiOnnxRuntime.stopCurrent()
     }
   }
 
@@ -300,7 +308,7 @@ object UltronSpeechRuntime {
       activeAudioTrack?.release()
       activeAudioTrack = null
       isSpeaking = false
-      YazgiOnnxRuntime.shutdown()
+      SupertonicOnnxRuntime.shutdown()
     }
   }
 }
