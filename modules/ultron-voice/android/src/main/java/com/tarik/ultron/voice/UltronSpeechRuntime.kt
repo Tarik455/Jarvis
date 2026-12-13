@@ -63,8 +63,8 @@ object UltronSpeechRuntime {
     activeJob = job
     isSpeaking = true
     val profile = job.context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-      .getString(PROFILE_PREF, "SUPERTONIC_MALE_04")
-    if (profile == "SUPERTONIC_MALE_04") {
+      .getString(PROFILE_PREF, "SUPERTONIC_MALE_02")
+    if (profile == "SUPERTONIC_MALE_02") {
       worker.execute {
         try {
           if (!SupertonicModelPack.isInstalled(job.context)) {
