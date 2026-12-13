@@ -14,6 +14,7 @@ const PREVIOUS_KEY = 'ultron.settings.v5';
 const LEGACY_KEY = 'ultron.settings.v4';
 const OLDER_KEY = 'ultron.settings.v3';
 const OLDEST_KEY = 'ultron.settings.v2';
+const ANCIENT_KEY = 'ultron.settings.v1';
 
 export const DEFAULT_SETTINGS: UltronSettings = {
   voiceEnabled: false,
@@ -33,6 +34,7 @@ export async function readSettings(): Promise<UltronSettings> {
       if (!raw) raw = await AsyncStorage.getItem(LEGACY_KEY);
       if (!raw) raw = await AsyncStorage.getItem(OLDER_KEY);
       if (!raw) raw = await AsyncStorage.getItem(OLDEST_KEY);
+      if (!raw) raw = await AsyncStorage.getItem(ANCIENT_KEY);
       migrated = !!raw;
     }
     if (!raw) return DEFAULT_SETTINGS;
@@ -44,7 +46,7 @@ export async function readSettings(): Promise<UltronSettings> {
       voiceIdentifier: typeof parsed.voiceIdentifier === 'string' ? parsed.voiceIdentifier : undefined,
       // Preserve an explicit Android TTS choice. Previous Yazgi installs migrate
       // to Supertonic M2 without deleting the old Yazgi files from device storage.
-      voiceProfile: parsed.voiceProfile === 'ANDROID_MALE' ? 'ANDROID_MALE' : 'SUPERTONIC_MALE_04',
+      voiceProfile: parsed.voiceProfile === 'ANDROID_MALE' ? 'ANDROID_MALE' : 'SUPERTONIC_MALE_02',
       speechRate: typeof parsed.speechRate === 'number' ? Math.min(1.3, Math.max(0.7, parsed.speechRate)) : 1.0,
     };
     if (migrated) await AsyncStorage.setItem(KEY, JSON.stringify(settings));
