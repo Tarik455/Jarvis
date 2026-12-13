@@ -803,9 +803,9 @@ function AppShell() {
           <Action title="AÇILIŞ ANİMASYONU" sub={introEnabled?'Yaklaşık 2 saniyelik mekanik açılış açık':'Açılış animasyonu kapalı'} onPress={()=>setIntroEnabled(v=>!v)}/>
           <Text style={s.groupTitle}>ULTRON SES MOTORU</Text>
           <View style={s.modeNote}>
-            <Text style={s.actionTitle}>SUPERTONIC 3 · MALE #04 DEEP / SERIOUS</Text>
+            <Text style={s.actionTitle}>SUPERTONIC 3 · MALE #02 DEEP / SERIOUS</Text>
             <Text style={s.noteText2}>{supertonicStatus}</Text>
-            <Text style={s.noteText2}>Ana ses motoru Türkçe Supertonic M2'tür. Model ilk kurulumda indirilir, sonrasında tamamen cihaz üzerinde çalışır. Üretim hatasında Android Türkçe TTS yedeği devreye girer. Yazgı male-02 pasif durumdadır ve çağrılmaz.</Text>
+            <Text style={s.noteText2}>Ana ses motoru Türkçe Supertonic M2'dir. Model ilk kurulumda indirilir, sonrasında tamamen cihaz üzerinde çalışır. Üretim hatasında Android Türkçe TTS yedeği devreye girer. Yazgı male-02 pasif durumdadır ve çağrılmaz.</Text>
           </View>
           {!supertonicInstalled && <Pressable style={s.primary} onPress={installSupertonicPack} disabled={supertonicBusy}><Text style={s.primaryText}>{supertonicBusy ? 'SUPERTONIC İNDİRİLİYOR…' : 'SUPERTONIC MODELİNİ YENİDEN İNDİR'}</Text></Pressable>}
           <View style={s.modeNote}>
