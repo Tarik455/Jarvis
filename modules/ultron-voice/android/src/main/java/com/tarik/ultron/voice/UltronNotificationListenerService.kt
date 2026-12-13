@@ -3,13 +3,6 @@ package com.tarik.ultron.voice
 import android.app.KeyguardManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import com.tarik.ultron.gemma.UltronGemmaRuntime
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import android.content.Intent
 import android.os.Bundle
 import android.content.ComponentName
@@ -37,20 +30,9 @@ class UltronNotificationListenerService : NotificationListenerService() {
   }
 
   private var lastSpokenKey = ""
-  private val summaryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   override fun onListenerConnected() {
     super.onListenerConnected()
-    // Load the already-installed Gemma engine in the background. This removes
-    // cold-start model initialization from the first notification summary.
-    summaryScope.launch {
-      try {
-        UltronGemmaRuntime.prewarm(applicationContext)
-        android.util.Log.i("UltronNotifications", "Gemma bildirim motoru hazır.")
-      } catch (error: Exception) {
-        android.util.Log.w("UltronNotifications", "Gemma ön yükleme ertelendi; ilk kullanımda yeniden denenecek.", error)
-      }
-    }
     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
       .putBoolean("listener_connected", true)
       .putLong("listener_last_connected_at", System.currentTimeMillis())
@@ -199,36 +181,23 @@ class UltronNotificationListenerService : NotificationListenerService() {
       val key = sbn.key + ":" + sbn.postTime
       if (key != lastSpokenKey) {
         lastSpokenKey = key
-        summaryScope.launch {
-          val summaryStartedAt = android.os.SystemClock.elapsedRealtime()
-          val summary = try {
-            val groupMessages = if (isWhatsAppGroup) extractWhatsAppGroupMessages(extras) else emptyList()
-            val summaryText = if (groupMessages.isNotEmpty()) {
-              groupMessages.joinToString("\n") { "${it.first}: ${it.second}" }
-            } else text
-            UltronGemmaRuntime.summarizeNotification(
-              applicationContext,
-              appLabel,
-              if (isWhatsAppGroup) whatsappChatName else title.ifBlank { rawTitle },
-              summaryText,
-              isCall,
-              isWhatsAppGroup
-            )
-          } catch (_: Exception) {
-            "Yeni bir $appLabel bildirimi aldın. ULTRON şu anda özetini oluşturamıyor."
+        // Read the actual message immediately. Waiting for an LLM-generated
+        // summary added several seconds to notification delivery.
+        val groupMessages = if (isWhatsAppGroup) extractWhatsAppGroupMessages(extras) else emptyList()
+        val spokenText = if (groupMessages.isNotEmpty()) {
+          val latestMessages = groupMessages.takeLast(3)
+          latestMessages.joinToString(". ") { (sender, message) ->
+            "$whatsappChatName grubunda $sender şöyle yazdı: $message"
           }
-          android.util.Log.i(
-            "UltronNotifications",
-            "Bildirim özeti ${android.os.SystemClock.elapsedRealtime() - summaryStartedAt} ms içinde hazırlandı."
-          )
-          withContext(Dispatchers.Main) {
-            if (!isDeviceLocked() || isUltronActive()) {
-              UltronSpeechRuntime.speakNotification(applicationContext, summary, onError = { error ->
-                android.util.Log.e("UltronNotifications", "Bildirim seslendirilemedi", error)
-              })
-            }
-          }
+        } else {
+          val senderOrChat = title.ifBlank { rawTitle }.ifBlank { appLabel }
+          if (text.isNotBlank()) "$appLabel bildirimi. $senderOrChat: $text"
+          else "$appLabel bildirimi: $senderOrChat"
         }
+        android.util.Log.i("UltronNotifications", "Bildirim doğrudan seslendirme kuyruğuna verildi.")
+        UltronSpeechRuntime.speakNotification(applicationContext, spokenText, onError = { error ->
+          android.util.Log.e("UltronNotifications", "Bildirim seslendirilemedi", error)
+        })
       }
     }
   }
