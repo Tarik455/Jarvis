@@ -81,8 +81,8 @@ function AppShell() {
   const [speaking, setSpeaking] = useState(false);
   const voicePulse = useRef(new Animated.Value(1)).current;
   const [voice, setVoice] = useState(true);
-  const [voiceLabel, setVoiceLabel] = useState('Yazgı male-02 · yerel ONNX');
-  const [voiceProfile, setVoiceProfile] = useState<'ANDROID_MALE' | 'YAZGI'>('YAZGI');
+  const [voiceLabel, setVoiceLabel] = useState('Supertonic 3 · Male #04 Audiobook');
+  const [voiceProfile, setVoiceProfile] = useState<'ANDROID_MALE' | 'SUPERTONIC_MALE_04'>('SUPERTONIC_MALE_04');
   const [visual, setVisual] = useState<'FACE' | 'CORE'>('FACE');
   const [introEnabled, setIntroEnabled] = useState(true);
   const [introVisible, setIntroVisible] = useState(false);
@@ -98,9 +98,9 @@ function AppShell() {
   const [modelBusy, setModelBusy] = useState(false);
   const [modelProgress, setModelProgress] = useState(0);
   const [modelStatus, setModelStatus] = useState('Gemma 4 E2B henüz indirilmedi.');
-  const [yazgiInstalled, setYazgiInstalled] = useState(false);
-  const [yazgiBusy, setYazgiBusy] = useState(false);
-  const [yazgiStatus, setYazgiStatus] = useState('Yazgı male-02 ses paketi henüz kurulmadı.');
+  const [supertonicInstalled, setSupertonicInstalled] = useState(false);
+  const [supertonicBusy, setSupertonicBusy] = useState(false);
+  const [supertonicStatus, setSupertonicStatus] = useState('Supertonic 3 modeli henüz indirilmedi. İlk kullanımda yaklaşık 145 MB indirme gerekir.');
   const [voskInstalled, setVoskInstalled] = useState(false);
   const [voskBusy, setVoskBusy] = useState(false);
   const [wakeListening, setWakeListening] = useState(false);
@@ -134,32 +134,32 @@ function AppShell() {
 
   useEffect(() => {
     let active = true;
-    const ensureYazgiPack = async () => {
+    const ensureSupertonicPack = async () => {
       try {
-        let installed = await UltronVoice.isYazgiModelPackInstalled();
+        let installed = await UltronVoice.isSupertonicModelPackInstalled();
         if (!installed) {
           if (active) {
-            setYazgiBusy(true);
-            setYazgiStatus('Yazgı male-02 modeli ilk açılışta kuruluyor ve doğrulanıyor…');
+            setSupertonicBusy(true);
+            setSupertonicStatus('Supertonic 3 modeli indiriliyor ve doğrulanıyor. İlk indirme yaklaşık 145 MB olabilir…');
           }
-          await UltronVoice.installYazgiModelPack();
-          installed = await UltronVoice.isYazgiModelPackInstalled();
+          await UltronVoice.installSupertonicModelPack();
+          installed = await UltronVoice.isSupertonicModelPackInstalled();
         }
         if (active) {
-          setYazgiInstalled(installed);
-          setYazgiStatus(installed
-            ? 'Yazgı male-02 kurulu, SHA-256 doğrulaması başarılı; varsayılan ses olarak seçili.'
-            : 'Yazgı male-02 paketi bulunamadı veya doğrulanamadı. Android Türkçe TTS yedeği kullanılacak.');
+          setSupertonicInstalled(installed);
+          setSupertonicStatus(installed
+            ? 'Supertonic 3 hazır · Türkçe · Male #04 (M4) Audiobook · çevrimdışı kullanılabilir.'
+            : 'Supertonic modeli hazır değil. Android Türkçe TTS geçici yedek olarak kullanılacak.');
         }
       } catch (error) {
-        if (active) setYazgiStatus(error instanceof Error
+        if (active) setSupertonicStatus(error instanceof Error
           ? error.message
-          : 'Yazgı male-02 kurulamadı; Android Türkçe TTS yedeği hazır.');
+          : 'Supertonic indirilemedi. İnternet bağlantısı olduğunda ayarlardan yeniden deneyebilirsin.');
       } finally {
-        if (active) setYazgiBusy(false);
+        if (active) setSupertonicBusy(false);
       }
     };
-    void ensureYazgiPack();
+    void ensureSupertonicPack();
     return () => { active = false; };
   }, []);
 
@@ -318,7 +318,7 @@ function AppShell() {
 
   useEffect(() => {
     UltronVoice.setVoiceProfile(voiceProfile).catch(() => {});
-    setVoiceLabel(voiceProfile === 'YAZGI' ? 'Yazgı male-02 · yerel ONNX' : 'Android Türkçe TTS · yedek');
+    setVoiceLabel(voiceProfile === 'SUPERTONIC_MALE_04' ? 'Supertonic 3 · Male #04 Audiobook · yerel ONNX' : 'Android Türkçe TTS · yedek');
   }, [voiceProfile]);
 
   useEffect(() => {
@@ -521,21 +521,21 @@ function AppShell() {
       Alert.alert('Model indirilemedi', error instanceof Error ? error.message : 'Bağlantını kontrol edip yeniden dene.');
     } finally { setModelBusy(false); }
   };
-  const installYazgiPack = async () => {
-    if (yazgiBusy) return;
-    setYazgiBusy(true);
-    setYazgiStatus('Yazgı male-02 ONNX ses paketi kuruluyor ve SHA-256 ile doğrulanıyor…');
+  const installSupertonicPack = async () => {
+    if (supertonicBusy) return;
+    setSupertonicBusy(true);
+    setSupertonicStatus('Supertonic 3 INT8 model paketi indiriliyor…');
     try {
-      const result = await UltronVoice.installYazgiModelPack();
-      const installed = await UltronVoice.isYazgiModelPackInstalled();
-      setYazgiInstalled(installed);
-      setYazgiStatus(installed ? result : 'Model paketi kuruldu ancak doğrulama tamamlanamadı.');
-      if (installed) Alert.alert('Yazgı hazır', 'Yazgı male-02 yerel ses modeli kuruldu. Seslendirme artık cihaz üzerinde ONNX ile yapılacak.');
+      const result = await UltronVoice.installSupertonicModelPack();
+      const installed = await UltronVoice.isSupertonicModelPackInstalled();
+      setSupertonicInstalled(installed);
+      setSupertonicStatus(installed ? result : 'Model paketi kuruldu ancak doğrulama tamamlanamadı.');
+      if (installed) Alert.alert('Supertonic hazır', 'Male #04 Audiobook artık cihaz üzerinde, çevrimdışı kullanılabilir.');
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Yazgı ses paketi kurulamadı.';
-      setYazgiStatus(message);
-      Alert.alert('Yazgı kurulamadı', message);
-    } finally { setYazgiBusy(false); }
+      const message = error instanceof Error ? error.message : 'Supertonic ses paketi kurulamadı.';
+      setSupertonicStatus(message);
+      Alert.alert('Supertonic kurulamadı', message);
+    } finally { setSupertonicBusy(false); }
   };
   const activateModel = async () => {
     if (modelBusy) return;
@@ -795,14 +795,14 @@ function AppShell() {
           <Action title="AÇILIŞ ANİMASYONU" sub={introEnabled?'Yaklaşık 2 saniyelik mekanik açılış açık':'Açılış animasyonu kapalı'} onPress={()=>setIntroEnabled(v=>!v)}/>
           <Text style={s.groupTitle}>ULTRON SES MOTORU</Text>
           <View style={s.modeNote}>
-            <Text style={s.actionTitle}>YAZGI TTS · MALE-02</Text>
-            <Text style={s.noteText2}>{yazgiStatus}</Text>
-            <Text style={s.noteText2}>Yazgı male-02 varsayılan ses motorudur; model paketi ilk açılışta otomatik kurulur. Çıktı sessiz, bozuk veya geçersizse ULTRON aynı konuşmayı Android Türkçe TTS yedeğiyle tamamlar.</Text>
+            <Text style={s.actionTitle}>SUPERTONIC 3 · MALE #04 AUDIOBOOK</Text>
+            <Text style={s.noteText2}>{supertonicStatus}</Text>
+            <Text style={s.noteText2}>Ana ses motoru Türkçe Supertonic M4'tür. Model ilk kurulumda indirilir, sonrasında tamamen cihaz üzerinde çalışır. Üretim hatasında Android Türkçe TTS yedeği devreye girer. Yazgı male-02 pasif durumdadır ve çağrılmaz.</Text>
           </View>
-          {!yazgiInstalled && <Pressable style={s.primary} onPress={installYazgiPack} disabled={yazgiBusy}><Text style={s.primaryText}>{yazgiBusy ? 'YAZGI KURULUYOR…' : 'YAZGI MALE-02 MODELİNİ YENİDEN KUR'}</Text></Pressable>}
+          {!supertonicInstalled && <Pressable style={s.primary} onPress={installSupertonicPack} disabled={supertonicBusy}><Text style={s.primaryText}>{supertonicBusy ? 'SUPERTONIC İNDİRİLİYOR…' : 'SUPERTONIC MODELİNİ YENİDEN İNDİR'}</Text></Pressable>}
           <View style={s.settingChoices}>
-            <Pressable style={[s.settingChoice,voiceProfile==='ANDROID_MALE'&&s.settingChoiceActive]} onPress={()=>setVoiceProfile('ANDROID_MALE')}><Text style={[s.settingChoiceText,voiceProfile==='ANDROID_MALE'&&s.settingChoiceTextActive]}>ANDROID TÜRKÇE TTS</Text></Pressable>
-            <Pressable disabled={!yazgiInstalled} style={[s.settingChoice,voiceProfile==='YAZGI'&&s.settingChoiceActive,!yazgiInstalled&&{opacity:0.45}]} onPress={()=>setVoiceProfile('YAZGI')}><Text style={[s.settingChoiceText,voiceProfile==='YAZGI'&&s.settingChoiceTextActive]}>YAZGI MALE-02 · VARSAYILAN</Text></Pressable>
+            <Pressable style={[s.settingChoice,voiceProfile==='SUPERTONIC_MALE_04'&&s.settingChoiceActive]} onPress={()=>setVoiceProfile('SUPERTONIC_MALE_04')}><Text style={[s.settingChoiceText,voiceProfile==='SUPERTONIC_MALE_04'&&s.settingChoiceTextActive]}>SUPERTONIC M4 · AUDIOBOOK</Text></Pressable>
+            <Pressable style={[s.settingChoice,voiceProfile==='ANDROID_MALE'&&s.settingChoiceActive]} onPress={()=>setVoiceProfile('ANDROID_MALE')}><Text style={[s.settingChoiceText,voiceProfile==='ANDROID_MALE'&&s.settingChoiceTextActive]}>ANDROID TÜRKÇE TTS · YEDEK</Text></Pressable>
           </View>
           <Pressable style={s.primary} onPress={()=>speak('Merhaba. Ben ULTRON. Sistemler çevrimiçi. Komutunu bekliyorum.')}><Text style={s.primaryText}>SEÇİLİ SESİ TEST ET</Text></Pressable>
           <Action title="ULTRON SESLENDİRME" sub={voice?'Açık · yazılı yanıt + ses':'Kapalı · yalnızca yazılı yanıt'} onPress={toggleVoice}/>
