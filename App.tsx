@@ -133,6 +133,7 @@ function AppShell() {
   }, [typingMessageId]);
 
   useEffect(() => {
+    if (!settingsReady || voiceProfile !== 'SUPERTONIC_MALE_04') return;
     let active = true;
     const ensureSupertonicPack = async () => {
       try {
@@ -161,7 +162,7 @@ function AppShell() {
     };
     void ensureSupertonicPack();
     return () => { active = false; };
-  }, []);
+  }, [settingsReady, voiceProfile]);
 
   useEffect(() => {
     const showSub = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
