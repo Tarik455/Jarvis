@@ -68,8 +68,7 @@ object UltronSpeechRuntime {
             android.util.Log.i("UltronSpeech", "Supertonic modeli ilk kullanım için indiriliyor.")
             SupertonicModelPack.install(job.context)
           }
-          val chunks = splitForSpeech(job.text)
-          for (chunk in chunks) {
+          for (chunk in splitForSpeech(job.text)) {
             if (Thread.currentThread().isInterrupted) throw InterruptedException("Supertonic ses üretimi durduruldu.")
             val (samples, sampleRate) = SupertonicOnnxRuntime.synthesize(job.context, chunk)
             playAudio(samples, sampleRate)
@@ -90,16 +89,8 @@ object UltronSpeechRuntime {
       }
       return
     }
-    ensureAndroidTts(job)
-              } catch (fallbackError: Throwable) {
-                finishWithError(IllegalStateException("Yazgı ve Android Türkçe ses motorları başlatılamadı.", fallbackError))
-              }
-            }
-          }
-        }
-      }
-      return
-    }
+    // Yazgı is intentionally no longer selected or invoked. Unknown/legacy
+    // profiles use the Android Turkish TTS fallback until Supertonic is ready.
     ensureAndroidTts(job)
   }
 
