@@ -425,9 +425,10 @@ class UltronVoiceModule : Module() {
     }
 
     AsyncFunction("getVoiceProfile") {
-      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction "ANDROID_MALE"
-      context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
-        .getString("ultron_voice_profile", "SUPERTONIC_MALE_04") ?: "SUPERTONIC_MALE_04"
+      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction "SUPERTONIC_MALE_04"
+      val saved = context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+        .getString("ultron_voice_profile", "SUPERTONIC_MALE_04")
+      if (saved == "ANDROID_MALE") "ANDROID_MALE" else "SUPERTONIC_MALE_04"
     }
 
     AsyncFunction("setNotificationVoiceIdentifier") { identifier: String ->
