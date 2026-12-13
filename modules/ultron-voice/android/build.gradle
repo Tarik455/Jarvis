@@ -8,10 +8,6 @@ version = '1.0.0'
 
 android {
   namespace "com.tarik.ultron.voice"
-  // Yazgı is retained in the repository as a passive fallback reference, but is not compiled.
-  sourceSets {
-    main.java.exclude "**/YazgiOnnxRuntime.kt"
-  }
   defaultConfig {
     versionCode 1
     versionName "1.0.0"
