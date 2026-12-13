@@ -12,7 +12,8 @@ export type UltronSettings = {
 const KEY = 'ultron.settings.v5';
 const PREVIOUS_KEY = 'ultron.settings.v4';
 const LEGACY_KEY = 'ultron.settings.v3';
-const OLDER_KEY = 'ultron.settings.v1';
+const OLDER_KEY = 'ultron.settings.v2';
+const OLDEST_KEY = 'ultron.settings.v1';
 export const DEFAULT_SETTINGS: UltronSettings = {
   voiceEnabled: false,
   visualMode: 'FACE',
@@ -30,6 +31,7 @@ export async function readSettings(): Promise<UltronSettings> {
       raw = await AsyncStorage.getItem(PREVIOUS_KEY);
       if (!raw) raw = await AsyncStorage.getItem(LEGACY_KEY);
       if (!raw) raw = await AsyncStorage.getItem(OLDER_KEY);
+      if (!raw) raw = await AsyncStorage.getItem(OLDEST_KEY);
       migrated = !!raw;
     }
     if (!raw) return DEFAULT_SETTINGS;
