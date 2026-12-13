@@ -6,10 +6,6 @@ plugins {
 group = 'com.tarik.ultron.voice'
 version = '1.0.0'
 
-repositories {
-  maven { url 'https://jitpack.io' }
-}
-
 android {
   namespace "com.tarik.ultron.voice"
   defaultConfig {
