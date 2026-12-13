@@ -396,26 +396,6 @@ class UltronVoiceModule : Module() {
       }.start()
     }
 
-    AsyncFunction("isYazgiModelPackInstalled") {
-      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction false
-      YazgiModelPack.isInstalled(context)
-    }
-
-    AsyncFunction("installYazgiModelPack") { promise: Promise ->
-      val context = appContext.reactContext?.applicationContext
-      if (context == null) {
-        promise.reject("E_CONTEXT", "Android context kullanılamıyor.", null)
-        return@AsyncFunction
-      }
-      Thread {
-        try {
-          promise.resolve(YazgiModelPack.install(context))
-        } catch (error: Exception) {
-          promise.reject("E_YAZGI_MODEL", error.message ?: "Yazgı model paketi kurulamadı.", error)
-        }
-      }.start()
-    }
-
     AsyncFunction("setSpeechRate") { rate: Double ->
       val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
       val safeRate = rate.toFloat().coerceIn(0.7f, 1.3f)
