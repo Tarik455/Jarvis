@@ -191,7 +191,9 @@ object UltronSpeechRuntime {
         }
         try {
           configureTurkishMaleVoice(job.context, tts)
-          tts.setSpeechRate(SPEECH_RATE)
+          val savedRate = job.context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getFloat("ultron_speech_rate", 1.0f).coerceIn(0.7f, 1.3f)
+          tts.setSpeechRate(SPEECH_RATE * savedRate)
           tts.setPitch(0.88f)
           tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
@@ -275,6 +277,15 @@ object UltronSpeechRuntime {
     isSpeaking = false
     job.onError(error)
     startNext()
+  }
+
+  fun setSpeechRate(context: Context, rate: Float) {
+    val safeRate = rate.coerceIn(0.7f, 1.3f)
+    context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+      .edit().putFloat("ultron_speech_rate", safeRate).apply()
+    mainHandler.post {
+      engine?.setSpeechRate(SPEECH_RATE * safeRate)
+    }
   }
 
   fun stop() {
