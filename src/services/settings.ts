@@ -44,8 +44,7 @@ export async function readSettings(): Promise<UltronSettings> {
       visualMode: parsed.visualMode === 'CORE' ? 'CORE' : 'FACE',
       introEnabled: typeof parsed.introEnabled === 'boolean' ? parsed.introEnabled : DEFAULT_SETTINGS.introEnabled,
       voiceIdentifier: typeof parsed.voiceIdentifier === 'string' ? parsed.voiceIdentifier : undefined,
-      // Preserve an explicit Android TTS choice. Previous Yazgi installs migrate
-      // to Supertonic M2 without deleting the old Yazgi files from device storage.
+      // Preserve an explicit Android TTS choice; all other legacy profiles use Supertonic M2.
       voiceProfile: parsed.voiceProfile === 'ANDROID_MALE' ? 'ANDROID_MALE' : 'SUPERTONIC_MALE_02',
       speechRate: typeof parsed.speechRate === 'number' ? Math.min(1.3, Math.max(0.7, parsed.speechRate)) : 1.0,
     };
