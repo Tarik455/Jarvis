@@ -376,6 +376,26 @@ class UltronVoiceModule : Module() {
       true
     }
 
+    AsyncFunction("isSupertonicModelPackInstalled") {
+      val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction false
+      SupertonicModelPack.isInstalled(context)
+    }
+
+    AsyncFunction("installSupertonicModelPack") { promise: Promise ->
+      val context = appContext.reactContext?.applicationContext
+      if (context == null) {
+        promise.reject("E_CONTEXT", "Android context kullanılamıyor.", null)
+        return@AsyncFunction
+      }
+      Thread {
+        try {
+          promise.resolve(SupertonicModelPack.install(context))
+        } catch (error: Exception) {
+          promise.reject("E_SUPERTONIC_MODEL", error.message ?: "Supertonic model paketi kurulamadı.", error)
+        }
+      }.start()
+    }
+
     AsyncFunction("isYazgiModelPackInstalled") {
       val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction false
       YazgiModelPack.isInstalled(context)
@@ -397,7 +417,7 @@ class UltronVoiceModule : Module() {
     }
 
     AsyncFunction("setVoiceProfile") { profile: String ->
-      require(profile == "ANDROID_MALE" || profile == "YAZGI") { "Desteklenmeyen ses profili." }
+      require(profile == "ANDROID_MALE" || profile == "SUPERTONIC_MALE_04") { "Desteklenmeyen ses profili." }
       val context = appContext.reactContext?.applicationContext ?: throw IllegalStateException("Android context kullanılamıyor.")
       context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
         .edit().putString("ultron_voice_profile", profile).apply()
@@ -407,7 +427,7 @@ class UltronVoiceModule : Module() {
     AsyncFunction("getVoiceProfile") {
       val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction "ANDROID_MALE"
       context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
-        .getString("ultron_voice_profile", "YAZGI") ?: "YAZGI"
+        .getString("ultron_voice_profile", "SUPERTONIC_MALE_04") ?: "SUPERTONIC_MALE_04"
     }
 
     AsyncFunction("setNotificationVoiceIdentifier") { identifier: String ->
