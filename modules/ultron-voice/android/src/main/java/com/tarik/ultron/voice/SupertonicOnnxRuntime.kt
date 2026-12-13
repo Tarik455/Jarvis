@@ -8,9 +8,9 @@ import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig
 import java.io.File
 
-/** Supertonic 3 multilingual CPU TTS. Male #04 is M4, speaker id 8. */
+/** Supertonic 3 multilingual CPU TTS. Male #02 is M2, speaker id 6. */
 internal object SupertonicOnnxRuntime {
-  private const val SPEAKER_ID_M4 = 8
+  private const val SPEAKER_ID_M2 = 6
   private const val NUM_STEPS = 5
   private const val THREADS = 4
 
@@ -56,7 +56,7 @@ internal object SupertonicOnnxRuntime {
       GenerationConfig(
         speed = context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
           .getFloat("ultron_speech_rate", 1.0f).coerceIn(0.7f, 1.3f),
-        sid = SPEAKER_ID_M4,
+        sid = SPEAKER_ID_M2,
         numSteps = NUM_STEPS,
         extra = mapOf("lang" to "tr")
       )
