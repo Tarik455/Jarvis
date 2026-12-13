@@ -738,7 +738,7 @@ function AppShell() {
           <Text style={s.groupTitle}>ÇEVRİMDIŞI TÜRKÇE SES TANIMA · VOSK</Text>
           <View style={s.modeNote}><Text style={s.actionTitle}>ULTRON UYANDIRMA MOTORU</Text><Text style={s.noteText2}>{voiceStatus}</Text><Text style={s.noteText}>Türkçe ses modeli yaklaşık 35 MB. İlk kurulumda indirilir; sonrasında tanıma cihazda ve internetsiz çalışır. Dinleme yalnızca sen açtığında başlar ve sürekli bildirim gösterir.</Text></View>
           {!voskInstalled && <Pressable style={s.primary} onPress={installVosk} disabled={voskBusy}><Text style={s.primaryText}>{voskBusy?'MODEL İNDİRİLİYOR…':'TÜRKÇE VOSK MODELİNİ İNDİR · ~48 MB'}</Text></Pressable>}
-          {voskInstalled && <Pressable style={wakeListening?s.dangerButton:s.primary} onPress={toggleWakeWord}><Text style={wakeListening?s.outlineText:s.primaryText}>{wakeListening?'ULTRON UYANDIRMAYI KAPAT':'“ULTRON” UYANDIRMA KELİMESİNİ AÇ'}</Text></Pressable>}
+          {voskInstalled && <SettingsSwitch title="“ULTRON” uyandırma kelimesi" value={wakeListening} onValueChange={toggleWakeWord}/ >}
           <Text style={s.groupTitle}>ULTRON SES MOTORU</Text>
           <View style={s.modeNote}>
             <Text style={s.actionTitle}>SUPERTONIC 3 · MALE #02 DEEP / SERIOUS</Text>
@@ -789,40 +789,23 @@ function AppShell() {
           <Pressable style={s.primary} onPress={() => UltronVoice.openNotificationAccessSettings().catch(() => Alert.alert('Ayarlar açılamadı', 'Android bildirim erişimi ayarları açılamadı.'))}>
             <Text style={s.primaryText}>{notificationAccess ? 'BİLDİRİM ERİŞİMİNİ YÖNET' : 'BİLDİRİM ERİŞİMİNE İZİN VER'}</Text>
           </Pressable>
-          <View style={s.modeNote}>
-            <Text style={s.actionTitle}>GELEN ARAMA EKRANI ERİŞİMİ</Text>
-            <Text style={s.noteText2}>Yalnızca desteklenen telefon arama ekranındaki arayan bilgisini ve yanıtla/reddet düğmelerini algılamak için kullanılır. Ekran görüntüsü kaydetmez ve diğer uygulamaların içeriğini taramaz.</Text>
-          </View>
-          <Pressable style={s.primary} onPress={() => UltronVoice.openCallAccessibilitySettings().catch(() => Alert.alert('Ayarlar açılamadı', 'Android erişilebilirlik ayarları açılamadı.'))}>
-            <Text style={s.primaryText}>GELEN ARAMA EKRANI İZNİNİ AYARLA</Text>
-          </Pressable>
-          <Text style={s.groupTitle}>ARKA PLANDA ÇALIŞMA · SAMSUNG</Text>
-          <View style={s.modeNote}>
-            <Text style={s.actionTitle}>PİL KISITLAMASI</Text>
-            <Text style={s.noteText2}>{batteryUnrestricted ? 'ULTRON için pil optimizasyonu kısıtlaması kaldırılmış görünüyor.' : 'Pil optimizasyonu ULTRON’un arka plan servislerini durdurabilir.'}</Text>
-            <Text style={s.noteText}>Aşağıdaki düğme ULTRON’un Android uygulama ayarlarını açar. Pil bölümünde “Kısıtlanmamış” veya “Sınırsız” seçeneğini kullan. Samsung’da ayrıca Ayarlar → Pil → Arka plan kullanım sınırları → Hiç uyumayan uygulamalar bölümüne ULTRON’u ekleyebilirsin. Menü adları One UI sürümüne göre değişebilir.</Text>
-          </View>
-          <Pressable style={s.primary} onPress={() => UltronVoice.openAppBatterySettings().catch(() => Alert.alert('Ayarlar açılamadı', 'ULTRON uygulama ayarları açılamadı.'))}>
-            <Text style={s.primaryText}>ULTRON PİL AYARLARINI AÇ</Text>
-          </Pressable>
           <Text style={s.groupTitle}>WHATSAPP’TA SESLİ OKUNACAK SOHBETLER</Text>
           <Text style={s.noteText2}>Sohbetler, WhatsApp’tan en az bir bildirim geldikten sonra burada görünür. Seçmediğin sohbetler özetlenmez.</Text>
           {whatsAppChatCandidates.length === 0
             ? <View style={s.modeNote}><Text style={s.noteText2}>Henüz WhatsApp sohbeti algılanmadı. Bir sohbetten bildirim geldiğinde burada listelenecek.</Text></View>
             : whatsAppChatCandidates.map(chat => {
               const selected = selectedWhatsAppChats.includes(chat);
-              return <Pressable key={chat} style={s.noteCard} onPress={() => {
-                const next = selected ? selectedWhatsAppChats.filter(item => item !== chat) : [...selectedWhatsAppChats, chat];
-                setSelectedWhatsAppChats(next);
-                UltronVoice.setSelectedWhatsAppChats(next).catch(() => {
-                  setSelectedWhatsAppChats(selectedWhatsAppChats);
-                  Alert.alert("Ayar kaydedilemedi", "WhatsApp sohbet seçimi kaydedilemedi.");
-                });
-              }}>
-                <Text style={{color:selected?red:"#777d87",fontSize:18,width:24}}>{selected?"☑":"□"}</Text>
+              return <View key={chat} style={s.noteCard}>
                 <Text style={s.actionTitle}>{chat}</Text>
-                <Text style={[s.noteText2,{marginLeft:"auto"}]}>{selected?"OKUNACAK":"KAPALI"}</Text>
-              </Pressable>;
+                <View style={{marginLeft:'auto'}}><Switch value={selected} onValueChange={enabled => {
+                  const next = enabled ? [...selectedWhatsAppChats, chat] : selectedWhatsAppChats.filter(item => item !== chat);
+                  setSelectedWhatsAppChats(next);
+                  UltronVoice.setSelectedWhatsAppChats(next).catch(() => {
+                    setSelectedWhatsAppChats(selectedWhatsAppChats);
+                    Alert.alert('Ayar kaydedilemedi', 'WhatsApp sohbet seçimi kaydedilemedi.');
+                  });
+                }} trackColor={{false:'#454545',true:'#8b1823'}} thumbColor={selected?'#ff3945':'#d7d7d7'} /></View>
+              </View>;
             })}
           <Text style={s.groupTitle}>INSTAGRAM’DA SESLİ OKUNACAK DM’LER</Text>
           <Text style={s.noteText2}>Instagram DM gönderenleri, bildirimleri geldikçe burada listelenir. Yalnızca seçtiğin kişilerden gelen mesajlar özetlenir.</Text>
@@ -830,18 +813,17 @@ function AppShell() {
             ? <View style={s.modeNote}><Text style={s.noteText2}>Henüz Instagram DM bildirimi algılanmadı. Bir DM bildirimi geldiğinde gönderen burada listelenecek.</Text></View>
             : instagramDmCandidates.map(chat => {
               const selected = selectedInstagramDms.includes(chat);
-              return <Pressable key={chat} style={s.noteCard} onPress={() => {
-                const next = selected ? selectedInstagramDms.filter(item => item !== chat) : [...selectedInstagramDms, chat];
-                setSelectedInstagramDms(next);
-                UltronVoice.setSelectedInstagramDms(next).catch(() => {
-                  setSelectedInstagramDms(selectedInstagramDms);
-                  Alert.alert('Ayar kaydedilemedi', 'Instagram DM seçimi kaydedilemedi.');
-                });
-              }}>
-                <Text style={{color:selected?red:"#777d87",fontSize:18,width:24}}>{selected?"☑":"□"}</Text>
+              return <View key={chat} style={s.noteCard}>
                 <Text style={s.actionTitle}>{chat}</Text>
-                <Text style={[s.noteText2,{marginLeft:"auto"}]}>{selected?"OKUNACAK":"KAPALI"}</Text>
-              </Pressable>;
+                <View style={{marginLeft:'auto'}}><Switch value={selected} onValueChange={enabled => {
+                  const next = enabled ? [...selectedInstagramDms, chat] : selectedInstagramDms.filter(item => item !== chat);
+                  setSelectedInstagramDms(next);
+                  UltronVoice.setSelectedInstagramDms(next).catch(() => {
+                    setSelectedInstagramDms(selectedInstagramDms);
+                    Alert.alert('Ayar kaydedilemedi', 'Instagram DM seçimi kaydedilemedi.');
+                  });
+                }} trackColor={{false:'#454545',true:'#8b1823'}} thumbColor={selected?'#ff3945':'#d7d7d7'} /></View>
+              </View>;
             })}
           <SettingsSwitch title="Bildirim özetlerini seslendir" value={readNotificationsAloud} onValueChange={next => {
             setReadNotificationsAloud(next);
