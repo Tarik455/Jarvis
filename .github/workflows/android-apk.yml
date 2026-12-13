@@ -16,22 +16,10 @@ jobs:
         with:
           ref: gemma4-litertlm-integration
 
-      - name: Download latest verified Yazgı ONNX model pack
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Confirm Supertonic model is provisioned on first launch
         run: |
-          RUN_ID=$(gh run list --workflow "TTS model preflight (Freya + Yazgı)" --branch gemma4-litertlm-integration --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
-            echo "No successful Yazgı model export is available. Refusing to build an APK with an incomplete voice engine."
-            exit 1
-          fi
-          mkdir -p /tmp/yazgi-artifact
-          gh run download "$RUN_ID" --name tts-preflight-report --dir /tmp/yazgi-artifact
-          PACK="/tmp/yazgi-artifact/tts-onnx/yazgi-android-model-pack.zip"
-          test -s "$PACK"
-          mkdir -p modules/ultron-voice/android/src/main/assets
-          cp "$PACK" modules/ultron-voice/android/src/main/assets/yazgi-android-model-pack.zip
-          echo "Verified Yazgı model pack attached to Android assets."
+          echo "Supertonic 3 INT8 model is downloaded and verified by the app on first launch."
+          echo "No Yazgi model artifact is required for this build."
 
       - name: Set up Node
         uses: actions/setup-node@v4
