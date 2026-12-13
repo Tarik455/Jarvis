@@ -5,21 +5,22 @@ export type UltronSettings = {
   visualMode: 'FACE' | 'CORE';
   introEnabled: boolean;
   voiceIdentifier?: string;
-  voiceProfile: 'ANDROID_MALE' | 'SUPERTONIC_MALE_04';
+  voiceProfile: 'ANDROID_MALE' | 'SUPERTONIC_MALE_02';
   speechRate: number;
 };
 
-const KEY = 'ultron.settings.v5';
-const PREVIOUS_KEY = 'ultron.settings.v4';
-const LEGACY_KEY = 'ultron.settings.v3';
-const OLDER_KEY = 'ultron.settings.v2';
-const OLDEST_KEY = 'ultron.settings.v1';
+const KEY = 'ultron.settings.v6';
+const PREVIOUS_KEY = 'ultron.settings.v5';
+const LEGACY_KEY = 'ultron.settings.v4';
+const OLDER_KEY = 'ultron.settings.v3';
+const OLDEST_KEY = 'ultron.settings.v2';
+
 export const DEFAULT_SETTINGS: UltronSettings = {
   voiceEnabled: false,
   visualMode: 'FACE',
   introEnabled: true,
   voiceIdentifier: undefined,
-  voiceProfile: 'SUPERTONIC_MALE_04',
+  voiceProfile: 'SUPERTONIC_MALE_02',
   speechRate: 1.0,
 };
 
@@ -42,7 +43,7 @@ export async function readSettings(): Promise<UltronSettings> {
       introEnabled: typeof parsed.introEnabled === 'boolean' ? parsed.introEnabled : DEFAULT_SETTINGS.introEnabled,
       voiceIdentifier: typeof parsed.voiceIdentifier === 'string' ? parsed.voiceIdentifier : undefined,
       // Preserve an explicit Android TTS choice. Previous Yazgi installs migrate
-      // to Supertonic M4 without deleting the old Yazgi files from device storage.
+      // to Supertonic M2 without deleting the old Yazgi files from device storage.
       voiceProfile: parsed.voiceProfile === 'ANDROID_MALE' ? 'ANDROID_MALE' : 'SUPERTONIC_MALE_04',
       speechRate: typeof parsed.speechRate === 'number' ? Math.min(1.3, Math.max(0.7, parsed.speechRate)) : 1.0,
     };
