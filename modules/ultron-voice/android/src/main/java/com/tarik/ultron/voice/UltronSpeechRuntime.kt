@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 import kotlin.math.sqrt
 
-/** Shared speech path: Supertonic 3 Male M4 is primary; Android Turkish TTS is fallback. */
+/** Shared speech path: Supertonic 3 Male M2 is primary; Android Turkish TTS is fallback. */
 object UltronSpeechRuntime {
   private const val SPEECH_RATE = 0.92f
   private const val PREFS = "ultron_notification_prefs"
