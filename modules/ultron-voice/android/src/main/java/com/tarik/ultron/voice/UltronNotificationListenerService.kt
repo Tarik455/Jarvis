@@ -26,6 +26,7 @@ class UltronNotificationListenerService : NotificationListenerService() {
       return try { match.actionIntent.send(); true } catch (_: Exception) { false }
     }
     private const val PREFS = "ultron_notification_prefs"
+    private const val MAX_NOTIFICATION_AGE_MS = 90_000L
     private val sensitive = Regex("(?i)(one[- ]?time|verification|verify|code|passcode|password|şifre|doğrulama kodu|tek kullanımlık|otp|banka|bankacılık|güvenlik kodu)")
   }
 
@@ -178,26 +179,41 @@ class UltronNotificationListenerService : NotificationListenerService() {
     val summaryEnabled = prefs.getBoolean("read_aloud", true)
 
     if (allowedToSummarize && summaryEnabled && maySpeakNow && !sensitive.containsMatchIn("$title $text")) {
-      val key = sbn.key + ":" + sbn.postTime
-      if (key != lastSpokenKey) {
-        lastSpokenKey = key
-        // Read the actual message immediately. Waiting for an LLM-generated
-        // summary added several seconds to notification delivery.
-        val groupMessages = if (isWhatsAppGroup) extractWhatsAppGroupMessages(extras) else emptyList()
-        val spokenText = if (groupMessages.isNotEmpty()) {
-          val latestMessages = groupMessages.takeLast(3)
-          latestMessages.joinToString(". ") { (sender, message) ->
-            "$whatsappChatName grubunda $sender şöyle yazdı: $message"
+      val ageMs = System.currentTimeMillis() - sbn.postTime
+      // Android may replay still-active notifications after the listener reconnects.
+      // Ignore old backlog rather than unexpectedly reading an hour-old message.
+      if (ageMs in 0..MAX_NOTIFICATION_AGE_MS) {
+        val key = sbn.key + ":" + sbn.postTime
+        val alreadySpoken = prefs.getString("last_spoken_notification_key", "").orEmpty()
+        if (key != lastSpokenKey && key != alreadySpoken) {
+          lastSpokenKey = key
+          prefs.edit().putString("last_spoken_notification_key", key).apply()
+
+          // Speak the sender's exact message text. Do not paraphrase it with an LLM.
+          val latestMessage = extractLatestMessage(extras)
+          val groupMessages = if (isWhatsAppGroup) extractWhatsAppGroupMessages(extras) else emptyList()
+          val spokenText = when {
+            isWhatsAppGroup && groupMessages.isNotEmpty() -> {
+              val (sender, message) = groupMessages.last()
+              "$whatsappChatName grubunda $sender: $message"
+            }
+            latestMessage != null -> {
+              val (sender, message) = latestMessage
+              "$appLabel. $sender: $message"
+            }
+            else -> {
+              val senderOrChat = title.ifBlank { rawTitle }.ifBlank { appLabel }
+              if (text.isNotBlank()) "$appLabel. $senderOrChat: $text"
+              else "$appLabel bildirimi: $senderOrChat"
+            }
           }
-        } else {
-          val senderOrChat = title.ifBlank { rawTitle }.ifBlank { appLabel }
-          if (text.isNotBlank()) "$appLabel bildirimi. $senderOrChat: $text"
-          else "$appLabel bildirimi: $senderOrChat"
+          android.util.Log.i("UltronNotifications", "Yeni bildirim (${ageMs} ms): doğrudan seslendiriliyor.")
+          UltronSpeechRuntime.speakNotification(applicationContext, spokenText, onError = { error ->
+            android.util.Log.e("UltronNotifications", "Bildirim seslendirilemedi", error)
+          })
         }
-        android.util.Log.i("UltronNotifications", "Bildirim doğrudan seslendirme kuyruğuna verildi.")
-        UltronSpeechRuntime.speakNotification(applicationContext, spokenText, onError = { error ->
-          android.util.Log.e("UltronNotifications", "Bildirim seslendirilemedi", error)
-        })
+      } else {
+        android.util.Log.i("UltronNotifications", "Eski bildirim seslendirilmedi (${ageMs} ms).")
       }
     }
   }
@@ -207,6 +223,22 @@ class UltronNotificationListenerService : NotificationListenerService() {
       .replace(Regex("(?i)\\s*\\(\\d+\\s+mesaj\\).*?$"), "")
       .replace(Regex("\\s*[:：]\\s*[~〜].*$"), "")
       .trim()
+
+  private fun extractLatestMessage(extras: Bundle): Pair<String, String>? {
+    val latest = extras.getParcelableArray("android.messages")
+      ?.mapNotNull { it as? Bundle }
+      ?.lastOrNull { it.getCharSequence("text")?.toString()?.isNotBlank() == true }
+      ?: return null
+    val message = latest.getCharSequence("text")?.toString()?.trim().orEmpty()
+    val person = latest.getParcelable("sender_person") as? android.app.Person
+    val sender = person?.name?.toString()?.trim().orEmpty()
+      .ifBlank { latest.getCharSequence("sender")?.toString()?.trim().orEmpty() }
+    if (message.isBlank()) return null
+    return (sender.ifBlank { titleFromExtras(extras) }) to message
+  }
+
+  private fun titleFromExtras(extras: Bundle): String =
+    extras.getCharSequence("android.title")?.toString()?.trim().orEmpty().ifBlank { "Yeni mesaj" }
 
   private fun extractWhatsAppGroupMessages(extras: Bundle): List<Pair<String, String>> {
     val bundles = extras.getParcelableArray("android.messages")
