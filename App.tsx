@@ -738,7 +738,7 @@ function AppShell() {
           <Text style={s.groupTitle}>ÇEVRİMDIŞI TÜRKÇE SES TANIMA · VOSK</Text>
           <View style={s.modeNote}><Text style={s.actionTitle}>ULTRON UYANDIRMA MOTORU</Text><Text style={s.noteText2}>{voiceStatus}</Text><Text style={s.noteText}>Türkçe ses modeli yaklaşık 35 MB. İlk kurulumda indirilir; sonrasında tanıma cihazda ve internetsiz çalışır. Dinleme yalnızca sen açtığında başlar ve sürekli bildirim gösterir.</Text></View>
           {!voskInstalled && <Pressable style={s.primary} onPress={installVosk} disabled={voskBusy}><Text style={s.primaryText}>{voskBusy?'MODEL İNDİRİLİYOR…':'TÜRKÇE VOSK MODELİNİ İNDİR · ~48 MB'}</Text></Pressable>}
-          {voskInstalled && <SettingsSwitch title="“ULTRON” uyandırma kelimesi" value={wakeListening} onValueChange={toggleWakeWord}/ >}
+          {voskInstalled && <SettingsSwitch title="“ULTRON” uyandırma kelimesi" value={wakeListening} onValueChange={toggleWakeWord}/>}
           <Text style={s.groupTitle}>ULTRON SES MOTORU</Text>
           <View style={s.modeNote}>
             <Text style={s.actionTitle}>SUPERTONIC 3 · MALE #02 DEEP / SERIOUS</Text>
