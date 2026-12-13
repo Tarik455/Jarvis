@@ -57,6 +57,8 @@ class UltronVoiceModule : Module() {
 
     OnCreate {
       val context = appContext.reactContext?.applicationContext ?: return@OnCreate
+      // Remove model data left behind by older app versions; preserve all other app settings.
+      listOf("yazgi-onnx", "yazgi-onnx-staging").forEach { File(context.filesDir, it).deleteRecursively() }
       val eventReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
           when (intent?.action) {
