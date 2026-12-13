@@ -54,7 +54,8 @@ internal object SupertonicOnnxRuntime {
     val audio = getEngine(context).generateWithConfig(
       text,
       GenerationConfig(
-        speed = 1.0f,
+        speed = context.getSharedPreferences("ultron_notification_prefs", Context.MODE_PRIVATE)
+          .getFloat("ultron_speech_rate", 1.0f).coerceIn(0.7f, 1.3f),
         sid = SPEAKER_ID_M4,
         numSteps = NUM_STEPS,
         extra = mapOf("lang" to "tr")
