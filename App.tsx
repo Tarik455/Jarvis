@@ -82,8 +82,8 @@ function AppShell() {
   const [speaking, setSpeaking] = useState(false);
   const voicePulse = useRef(new Animated.Value(1)).current;
   const [voice, setVoice] = useState(true);
-  const [voiceLabel, setVoiceLabel] = useState('Supertonic 3 · Male #04 Audiobook');
-  const [voiceProfile, setVoiceProfile] = useState<'ANDROID_MALE' | 'SUPERTONIC_MALE_04'>('SUPERTONIC_MALE_04');
+  const [voiceLabel, setVoiceLabel] = useState('Supertonic 3 · Male #02 Deep · Serious');
+  const [voiceProfile, setVoiceProfile] = useState<'ANDROID_MALE' | 'SUPERTONIC_MALE_02'>('SUPERTONIC_MALE_02');
   const [speechRate, setSpeechRate] = useState(1.0);
   const [visual, setVisual] = useState<'FACE' | 'CORE'>('FACE');
   const [introEnabled, setIntroEnabled] = useState(true);
@@ -135,7 +135,7 @@ function AppShell() {
   }, [typingMessageId]);
 
   useEffect(() => {
-    if (!settingsReady || voiceProfile !== 'SUPERTONIC_MALE_04') return;
+    if (!settingsReady || voiceProfile !== 'SUPERTONIC_MALE_02') return;
     let active = true;
     const ensureSupertonicPack = async () => {
       try {
@@ -151,7 +151,7 @@ function AppShell() {
         if (active) {
           setSupertonicInstalled(installed);
           setSupertonicStatus(installed
-            ? 'Supertonic 3 hazır · Türkçe · Male #04 (M4) Audiobook · çevrimdışı kullanılabilir.'
+            ? 'Supertonic 3 hazır · Türkçe · Male #02 (M2) Deep · Serious · çevrimdışı kullanılabilir.'
             : 'Supertonic modeli hazır değil. Android Türkçe TTS geçici yedek olarak kullanılacak.');
         }
       } catch (error) {
@@ -326,7 +326,7 @@ function AppShell() {
 
   useEffect(() => {
     UltronVoice.setVoiceProfile(voiceProfile).catch(() => {});
-    setVoiceLabel(voiceProfile === 'SUPERTONIC_MALE_04' ? 'Supertonic 3 · Male #04 Audiobook · yerel ONNX' : 'Android Türkçe TTS · yedek');
+    setVoiceLabel(voiceProfile === 'SUPERTONIC_MALE_02' ? 'Supertonic 3 · Male #02 Deep · Serious · yerel ONNX' : 'Android Türkçe TTS · yedek');
   }, [voiceProfile]);
 
   useEffect(() => {
@@ -538,7 +538,7 @@ function AppShell() {
       const installed = await UltronVoice.isSupertonicModelPackInstalled();
       setSupertonicInstalled(installed);
       setSupertonicStatus(installed ? result : 'Model paketi kuruldu ancak doğrulama tamamlanamadı.');
-      if (installed) Alert.alert('Supertonic hazır', 'Male #04 Audiobook artık cihaz üzerinde, çevrimdışı kullanılabilir.');
+      if (installed) Alert.alert('Supertonic hazır', 'Male #02 Deep · Serious artık cihaz üzerinde, çevrimdışı kullanılabilir.');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Supertonic ses paketi kurulamadı.';
       setSupertonicStatus(message);
@@ -803,9 +803,9 @@ function AppShell() {
           <Action title="AÇILIŞ ANİMASYONU" sub={introEnabled?'Yaklaşık 2 saniyelik mekanik açılış açık':'Açılış animasyonu kapalı'} onPress={()=>setIntroEnabled(v=>!v)}/>
           <Text style={s.groupTitle}>ULTRON SES MOTORU</Text>
           <View style={s.modeNote}>
-            <Text style={s.actionTitle}>SUPERTONIC 3 · MALE #04 AUDIOBOOK</Text>
+            <Text style={s.actionTitle}>SUPERTONIC 3 · MALE #04 DEEP / SERIOUS</Text>
             <Text style={s.noteText2}>{supertonicStatus}</Text>
-            <Text style={s.noteText2}>Ana ses motoru Türkçe Supertonic M4'tür. Model ilk kurulumda indirilir, sonrasında tamamen cihaz üzerinde çalışır. Üretim hatasında Android Türkçe TTS yedeği devreye girer. Yazgı male-02 pasif durumdadır ve çağrılmaz.</Text>
+            <Text style={s.noteText2}>Ana ses motoru Türkçe Supertonic M2'tür. Model ilk kurulumda indirilir, sonrasında tamamen cihaz üzerinde çalışır. Üretim hatasında Android Türkçe TTS yedeği devreye girer. Yazgı male-02 pasif durumdadır ve çağrılmaz.</Text>
           </View>
           {!supertonicInstalled && <Pressable style={s.primary} onPress={installSupertonicPack} disabled={supertonicBusy}><Text style={s.primaryText}>{supertonicBusy ? 'SUPERTONIC İNDİRİLİYOR…' : 'SUPERTONIC MODELİNİ YENİDEN İNDİR'}</Text></Pressable>}
           <View style={s.modeNote}>
@@ -832,7 +832,7 @@ function AppShell() {
             <Text style={s.noteText2}>Bu ayar Supertonic ve Android TTS seslendirmesine uygulanır ve otomatik kaydedilir.</Text>
           </View>
           <View style={s.settingChoices}>
-            <Pressable style={[s.settingChoice,voiceProfile==='SUPERTONIC_MALE_04'&&s.settingChoiceActive]} onPress={()=>setVoiceProfile('SUPERTONIC_MALE_04')}><Text style={[s.settingChoiceText,voiceProfile==='SUPERTONIC_MALE_04'&&s.settingChoiceTextActive]}>SUPERTONIC M4 · AUDIOBOOK</Text></Pressable>
+            <Pressable style={[s.settingChoice,voiceProfile==='SUPERTONIC_MALE_02'&&s.settingChoiceActive]} onPress={()=>setVoiceProfile('SUPERTONIC_MALE_02')}><Text style={[s.settingChoiceText,voiceProfile==='SUPERTONIC_MALE_02'&&s.settingChoiceTextActive]}>SUPERTONIC M2 · DEEP / SERIOUS</Text></Pressable>
             <Pressable style={[s.settingChoice,voiceProfile==='ANDROID_MALE'&&s.settingChoiceActive]} onPress={()=>setVoiceProfile('ANDROID_MALE')}><Text style={[s.settingChoiceText,voiceProfile==='ANDROID_MALE'&&s.settingChoiceTextActive]}>ANDROID TÜRKÇE TTS · YEDEK</Text></Pressable>
           </View>
           <Pressable style={s.primary} onPress={()=>speak('Merhaba. Ben ULTRON. Sistemler çevrimiçi. Komutunu bekliyorum.')}><Text style={s.primaryText}>SEÇİLİ SESİ TEST ET</Text></Pressable>
