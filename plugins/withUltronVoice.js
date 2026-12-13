@@ -1,8 +1,22 @@
 const fs = require('fs');
 const path = require('path');
-const { withAndroidManifest, withDangerousMod } = require('@expo/config-plugins');
+const { withAndroidManifest, withDangerousMod, withSettingsGradle } = require('@expo/config-plugins');
 
 function withUltronVoice(config) {
+  config = withSettingsGradle(config, (mod) => {
+    let contents = mod.modResults.contents;
+    if (!contents.includes('https://jitpack.io')) {
+      const pattern = /(dependencyResolutionManagement\\s*\\{[\\s\\S]*?repositories\\s*\\{)/;
+      if (!pattern.test(contents)) {
+        throw new Error('ULTRON Supertonic için settings.gradle içinde dependencyResolutionManagement.repositories bulunamadı.');
+      }
+      contents = contents.replace(pattern, `$1
+      maven { url 'https://jitpack.io' }`);
+      mod.modResults.contents = contents;
+    }
+    return mod;
+  });
+
   config = withAndroidManifest(config, (mod) => {
     const manifest = mod.modResults.manifest;
     manifest['uses-permission'] = manifest['uses-permission'] || [];
