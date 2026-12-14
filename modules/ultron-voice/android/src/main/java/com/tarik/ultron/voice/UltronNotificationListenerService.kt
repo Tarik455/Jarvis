@@ -316,7 +316,6 @@ class UltronNotificationListenerService : NotificationListenerService() {
     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
       .putBoolean("listener_connected", false)
       .apply()
-    summaryScope.cancel()
     super.onDestroy()
   }
 }
