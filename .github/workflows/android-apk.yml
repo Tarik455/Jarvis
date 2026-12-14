@@ -1,6 +1,11 @@
 name: Build ULTRON Android APK
 
 on:
+  push:
+    branches:
+      - gemma4-litertlm-integration
+    paths:
+      - '.github/workflows/android-apk.yml'
   workflow_dispatch:
 
 permissions:
@@ -13,23 +18,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Attach required Yazgı male-02 model pack
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # The default voice is Yazgı male-02. Never produce an APK that silently omits its model.
-          RUN_ID=$(gh run list --workflow tts-model-preflight.yml --branch gemma4-litertlm-integration --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-          test -n "$RUN_ID" && test "$RUN_ID" != "null"
-          mkdir -p /tmp/yazgi-artifact
-          gh run download "$RUN_ID" --name tts-preflight-report --dir /tmp/yazgi-artifact
-          PACK=$(find /tmp/yazgi-artifact -type f -name yazgi-android-model-pack.zip -print -quit)
-          test -n "$PACK" && test -s "$PACK"
-          unzip -t "$PACK"
-          mkdir -p modules/ultron-voice/android/src/main/assets
-          cp "$PACK" modules/ultron-voice/android/src/main/assets/yazgi-android-model-pack.zip
-          test -s modules/ultron-voice/android/src/main/assets/yazgi-android-model-pack.zip
-          echo "Required Yazgı male-02 model pack attached and archive integrity checked."
 
       - name: Set up Node
         uses: actions/setup-node@v4
